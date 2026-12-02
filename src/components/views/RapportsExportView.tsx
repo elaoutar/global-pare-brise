@@ -11,7 +11,8 @@ import {
   exportEtatRecettesExcel,
   exportEtatAzurGlassExcel,
   exportEtatParticuliersExcel,
-  getProduitPrincipal
+  getProduitPrincipal,
+  computeAzurGlassDossierBreakdown
 } from '@/lib/exportUtils';
 import { 
   FileSpreadsheet, 
@@ -135,115 +136,12 @@ export const RapportsExportView: React.FC<Props> = ({
     return matchDateRange(r.datePaiement);
   });
 
-  // Helper to extract financial & product breakdown for a dossier
-  const getDossierBreakdown = (d: DossierSinistre) => {
-    const matchedFacture = factures?.find(
-      (f) =>
-        f.dossierId === d.id ||
-        (d.factureAssuranceId && f.id === d.factureAssuranceId) ||
-        (d.factureClientId && f.id === d.factureClientId)
-    );
-
-    let prestationFaite = '';
-    let prixArticlesHT = 0;
-    let prixMontageHT = 0;
-
-    if (matchedFacture && matchedFacture.lignes && matchedFacture.lignes.length > 0) {
-      const lignesMontage = matchedFacture.lignes.filter((l) => {
-        const desc = (l.designation || '').toLowerCase();
-        return (
-          desc.includes("main d'œuvre") ||
-          desc.includes("main d'oeuvre") ||
-          desc.includes("pose") ||
-          desc.includes("montage") ||
-          desc.includes("installation")
-        );
-      });
-
-      const lignesArticles = matchedFacture.lignes.filter((l) => {
-        const desc = (l.designation || '').toLowerCase();
-        return (
-          !desc.includes("main d'œuvre") &&
-          !desc.includes("main d'oeuvre") &&
-          !desc.includes("pose") &&
-          !desc.includes("montage") &&
-          !desc.includes("installation")
-        );
-      });
-
-      if (lignesArticles.length > 0) {
-        prestationFaite = lignesArticles
-          .map((l) => `${l.designation}${l.quantite > 1 ? ` (x${l.quantite})` : ''}`)
-          .join(' + ');
-        prixArticlesHT = +lignesArticles.reduce((acc, l) => acc + (l.totalHT || 0), 0).toFixed(2);
-      } else {
-        prestationFaite = getProduitPrincipal(d, bonsSortie, factures);
-      }
-
-      if (lignesMontage.length > 0) {
-        prixMontageHT = +lignesMontage.reduce((acc, l) => acc + (l.totalHT || 0), 0).toFixed(2);
-      } else {
-        prixMontageHT = 100;
-      }
-
-      if (prixArticlesHT === 0) {
-        const totalHT = +(matchedFacture.totalHT || d.montantTotalTTC / 1.20).toFixed(2);
-        prixArticlesHT = Math.max(0, +(totalHT - prixMontageHT).toFixed(2));
-      }
-    } else {
-      prestationFaite = getProduitPrincipal(d, bonsSortie, factures);
-      const totalHT = +(d.montantTotalTTC / 1.20).toFixed(2);
-      prixMontageHT = 100;
-      prixArticlesHT = Math.max(0, +(totalHT - prixMontageHT).toFixed(2));
-    }
-
-    const prixFactureTTC = matchedFacture ? matchedFacture.totalTTC : (d.montantTotalTTC || 0);
-    const franchiseVal = !d.franchiseOfferte ? (d.montantFranchise || 0) : 0;
-
-    const isProOrLocation =
-      d.typeClientAssurance === 'PROFESSIONNEL' ||
-      d.typeClientAssurance === 'AGENCE_LOCATION' ||
-      (d.tvaExclueParAssurance !== undefined && d.tvaExclueParAssurance > 0);
-
-    const totalTvaFacture = matchedFacture
-      ? matchedFacture.totalTVA
-      : +(prixFactureTTC - +(prixFactureTTC / 1.20)).toFixed(2);
-
-    const tvaVal = isProOrLocation
-      ? (d.tvaExclueParAssurance !== undefined && d.tvaExclueParAssurance > 0
-          ? d.tvaExclueParAssurance
-          : totalTvaFacture)
-      : 0;
-
-    const commissionVal = d.commission !== undefined && d.commission !== null
-      ? Number(d.commission)
-      : (d.partenaire?.commission !== undefined && d.partenaire?.commission !== null
-          ? Number(d.partenaire.commission)
-          : (d.partenaire?.tauxCommissionPourcent
-              ? +((prixFactureTTC * d.partenaire.tauxCommissionPourcent) / 100).toFixed(2)
-              : 0));
-
-    const resteVal = Math.max(0, +(prixFactureTTC - tvaVal - franchiseVal).toFixed(2));
-
-    return {
-      matchedFacture,
-      prestationFaite,
-      prixArticlesHT,
-      prixMontageHT,
-      commissionVal,
-      tvaVal,
-      franchiseVal,
-      prixFactureTTC,
-      resteVal,
-    };
-  };
-
   const azurBreakdowns = typeRapport === 'AZUR_GLASS'
-    ? filteredDossiers.map((d) => ({ dossier: d, ...getDossierBreakdown(d) }))
+    ? filteredDossiers.map((d) => ({ dossier: d, ...computeAzurGlassDossierBreakdown(d, factures, bonsSortie) }))
     : [];
 
-  const totalAzurPrixArticles = azurBreakdowns.reduce((acc, b) => acc + b.prixArticlesHT, 0);
-  const totalAzurMontage = azurBreakdowns.reduce((acc, b) => acc + b.prixMontageHT, 0);
+  const totalAzurPrixArticles = azurBreakdowns.reduce((acc, b) => acc + b.prixArticlesTTC, 0);
+  const totalAzurMontage = azurBreakdowns.reduce((acc, b) => acc + b.prixMontageTTC, 0);
   const totalAzurCommission = azurBreakdowns.reduce((acc, b) => acc + b.commissionVal, 0);
   const totalAzurTva = azurBreakdowns.reduce((acc, b) => acc + b.tvaVal, 0);
   const totalAzurFranchise = azurBreakdowns.reduce((acc, b) => acc + b.franchiseVal, 0);
@@ -721,7 +619,7 @@ export const RapportsExportView: React.FC<Props> = ({
                     </td>
                   </tr>
                 ) : (
-                  azurBreakdowns.map(({ dossier: d, prestationFaite, prixArticlesHT, prixMontageHT, commissionVal, tvaVal, franchiseVal, prixFactureTTC, resteVal }) => (
+                  azurBreakdowns.map(({ dossier: d, prestationFaite, prixArticlesTTC, prixMontageTTC, commissionVal, tvaVal, franchiseVal, prixFactureTTC, resteVal }) => (
                     <tr key={d.id} className="hover:bg-indigo-50/30 transition-colors">
                       <td className="p-2.5 whitespace-nowrap font-mono text-slate-600">
                         {formatDate(d.dateCreation || d.dateSinistre)}
@@ -742,10 +640,10 @@ export const RapportsExportView: React.FC<Props> = ({
                         {formatMatricule(d.vehicule.immatriculation, 'LATIN')}
                       </td>
                       <td className="p-2.5 text-right font-mono text-slate-700 whitespace-nowrap">
-                        {formatDH(prixArticlesHT)}
+                        {formatDH(prixArticlesTTC)}
                       </td>
                       <td className="p-2.5 text-right font-mono text-slate-700 whitespace-nowrap">
-                        {formatDH(prixMontageHT)}
+                        {formatDH(prixMontageTTC)}
                       </td>
                       <td className="p-2.5 text-right font-mono text-slate-700 whitespace-nowrap">
                         {commissionVal > 0 ? formatDH(commissionVal) : '0 DH'}

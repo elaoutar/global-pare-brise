@@ -127,6 +127,133 @@ export function exportEtatRecettesExcel(
   exportTableToExcel(rows, `Etat_Recettes_Tresorerie_${periode}`, 'Recettes');
 }
 
+const isMontageOuColleLine = (designation: string): boolean => {
+  const desc = (designation || '').toLowerCase();
+  return (
+    desc.includes("main d'œuvre") ||
+    desc.includes("main d'oeuvre") ||
+    desc.includes('pose') ||
+    desc.includes('montage') ||
+    desc.includes('installation') ||
+    desc.includes('colle') ||
+    desc.includes('mastic') ||
+    desc.includes('primaire') ||
+    desc.includes('sika')
+  );
+};
+
+export interface AzurGlassDossierBreakdown {
+  matchedFacture?: Facture;
+  prestationFaite: string;
+  prixArticlesTTC: number;
+  prixMontageTTC: number;
+  commissionVal: number;
+  tvaVal: number;
+  franchiseVal: number;
+  prixFactureTTC: number;
+  resteVal: number;
+}
+
+export function computeAzurGlassDossierBreakdown(
+  d: DossierSinistre,
+  factures?: Facture[],
+  bonsSortie?: BonSortie[]
+): AzurGlassDossierBreakdown {
+  // 1. Facture liée
+  const matchedFacture = factures?.find(
+    (f) =>
+      f.dossierId === d.id ||
+      (d.factureAssuranceId && f.id === d.factureAssuranceId) ||
+      (d.factureClientId && f.id === d.factureClientId)
+  );
+
+  // 2. Montant Facture TTC
+  const prixFactureTTC = matchedFacture ? matchedFacture.totalTTC : (d.montantTotalTTC || 0);
+
+  // 3. Prestation faite (produits montés depuis facture) + PRIX TTC & MONTAGE TTC (Main d'œuvre + Kit colle)
+  let prestationFaite = '';
+  let prixArticlesTTC = 0;
+  let prixMontageTTC = 0;
+
+  if (matchedFacture && matchedFacture.lignes && matchedFacture.lignes.length > 0) {
+    const lignesMontage = matchedFacture.lignes.filter((l) => isMontageOuColleLine(l.designation));
+    const lignesArticles = matchedFacture.lignes.filter((l) => !isMontageOuColleLine(l.designation));
+
+    if (lignesArticles.length > 0) {
+      prestationFaite = lignesArticles
+        .map((l) => `${l.designation}${l.quantite > 1 ? ` (x${l.quantite})` : ''}`)
+        .join(' + ');
+    } else {
+      prestationFaite = getProduitPrincipal(d, bonsSortie, factures);
+    }
+
+    if (lignesMontage.length > 0) {
+      prixMontageTTC = +lignesMontage
+        .reduce((acc, l) => acc + ((l.totalHT || 0) * (1 + (l.tauxTva ?? 20) / 100)), 0)
+        .toFixed(2);
+    } else {
+      prixMontageTTC = prixFactureTTC >= 300 ? 300 : 0;
+    }
+
+    if (lignesArticles.length > 0) {
+      const rawArticlesTTC = +lignesArticles
+        .reduce((acc, l) => acc + ((l.totalHT || 0) * (1 + (l.tauxTva ?? 20) / 100)), 0)
+        .toFixed(2);
+      // Ajustement mineur d'arrondi HT->TTC (<= 0.10 DH) pour garantir PRIX + MONTAGE == PRIX FACTURE
+      prixArticlesTTC = Math.abs((rawArticlesTTC + prixMontageTTC) - prixFactureTTC) <= 0.1
+        ? Math.max(0, +(prixFactureTTC - prixMontageTTC).toFixed(2))
+        : rawArticlesTTC;
+    } else {
+      prixArticlesTTC = Math.max(0, +(prixFactureTTC - prixMontageTTC).toFixed(2));
+    }
+  } else {
+    prestationFaite = getProduitPrincipal(d, bonsSortie, factures);
+    prixMontageTTC = prixFactureTTC >= 300 ? 300 : 0;
+    prixArticlesTTC = Math.max(0, +(prixFactureTTC - prixMontageTTC).toFixed(2));
+  }
+
+  // 4. Déductions & Commission
+  const franchiseVal = !d.franchiseOfferte ? (d.montantFranchise || 0) : 0;
+
+  const isProOrLocation =
+    d.typeClientAssurance === 'PROFESSIONNEL' ||
+    d.typeClientAssurance === 'AGENCE_LOCATION' ||
+    (d.tvaExclueParAssurance !== undefined && d.tvaExclueParAssurance > 0);
+
+  const totalTvaFacture = matchedFacture
+    ? matchedFacture.totalTVA
+    : +(prixFactureTTC - +(prixFactureTTC / 1.20)).toFixed(2);
+
+  const tvaVal = isProOrLocation
+    ? (d.tvaExclueParAssurance !== undefined && d.tvaExclueParAssurance > 0
+        ? d.tvaExclueParAssurance
+        : totalTvaFacture)
+    : 0;
+
+  const commissionVal = d.commission !== undefined && d.commission !== null
+    ? Number(d.commission)
+    : (d.partenaire?.commission !== undefined && d.partenaire?.commission !== null
+        ? Number(d.partenaire.commission)
+        : (d.partenaire?.tauxCommissionPourcent
+            ? +((prixFactureTTC * d.partenaire.tauxCommissionPourcent) / 100).toFixed(2)
+            : 0));
+
+  // RESTE ( PRIX FACTURE MOINS TVA ( pour pro location voiture) et FRANCHISE)
+  const resteVal = Math.max(0, +(prixFactureTTC - tvaVal - franchiseVal).toFixed(2));
+
+  return {
+    matchedFacture,
+    prestationFaite,
+    prixArticlesTTC,
+    prixMontageTTC,
+    commissionVal,
+    tvaVal,
+    franchiseVal,
+    prixFactureTTC,
+    resteVal,
+  };
+}
+
 // 5. Export État Intermédiaire AZUR GLASS (Bordereau / Réconciliation Financière)
 export function exportEtatAzurGlassExcel(
   dossiers: DossierSinistre[],
@@ -136,97 +263,16 @@ export function exportEtatAzurGlassExcel(
 ) {
   const dossiersAzur = dossiers.filter((d) => d.typeDossier === 'ASSURANCE');
   const rows = dossiersAzur.map((d) => {
-    // 1. Facture liée
-    const matchedFacture = factures?.find(
-      (f) =>
-        f.dossierId === d.id ||
-        (d.factureAssuranceId && f.id === d.factureAssuranceId) ||
-        (d.factureClientId && f.id === d.factureClientId)
-    );
-
-    // 2. Prestation faite (produits montés depuis facture)
-    let prestationFaite = '';
-    let prixArticlesHT = 0;
-    let prixMontageHT = 0;
-
-    if (matchedFacture && matchedFacture.lignes && matchedFacture.lignes.length > 0) {
-      const lignesMontage = matchedFacture.lignes.filter((l) => {
-        const desc = (l.designation || '').toLowerCase();
-        return (
-          desc.includes("main d'œuvre") ||
-          desc.includes("main d'oeuvre") ||
-          desc.includes("pose") ||
-          desc.includes("montage") ||
-          desc.includes("installation")
-        );
-      });
-
-      const lignesArticles = matchedFacture.lignes.filter((l) => {
-        const desc = (l.designation || '').toLowerCase();
-        return (
-          !desc.includes("main d'œuvre") &&
-          !desc.includes("main d'oeuvre") &&
-          !desc.includes("pose") &&
-          !desc.includes("montage") &&
-          !desc.includes("installation")
-        );
-      });
-
-      if (lignesArticles.length > 0) {
-        prestationFaite = lignesArticles
-          .map((l) => `${l.designation}${l.quantite > 1 ? ` (x${l.quantite})` : ''}`)
-          .join(' + ');
-        prixArticlesHT = +lignesArticles.reduce((acc, l) => acc + (l.totalHT || 0), 0).toFixed(2);
-      } else {
-        prestationFaite = getProduitPrincipal(d, bonsSortie, factures);
-      }
-
-      if (lignesMontage.length > 0) {
-        prixMontageHT = +lignesMontage.reduce((acc, l) => acc + (l.totalHT || 0), 0).toFixed(2);
-      } else {
-        prixMontageHT = 100;
-      }
-
-      if (prixArticlesHT === 0) {
-        const totalHT = +(matchedFacture.totalHT || d.montantTotalTTC / 1.20).toFixed(2);
-        prixArticlesHT = Math.max(0, +(totalHT - prixMontageHT).toFixed(2));
-      }
-    } else {
-      prestationFaite = getProduitPrincipal(d, bonsSortie, factures);
-      const totalHT = +(d.montantTotalTTC / 1.20).toFixed(2);
-      prixMontageHT = 100;
-      prixArticlesHT = Math.max(0, +(totalHT - prixMontageHT).toFixed(2));
-    }
-
-    // 3. Montants & Déductions
-    const prixFactureTTC = matchedFacture ? matchedFacture.totalTTC : (d.montantTotalTTC || 0);
-    const franchiseVal = !d.franchiseOfferte ? (d.montantFranchise || 0) : 0;
-
-    const isProOrLocation =
-      d.typeClientAssurance === 'PROFESSIONNEL' ||
-      d.typeClientAssurance === 'AGENCE_LOCATION' ||
-      (d.tvaExclueParAssurance !== undefined && d.tvaExclueParAssurance > 0);
-
-    const totalTvaFacture = matchedFacture
-      ? matchedFacture.totalTVA
-      : +(prixFactureTTC - +(prixFactureTTC / 1.20)).toFixed(2);
-
-    const tvaVal = isProOrLocation
-      ? (d.tvaExclueParAssurance !== undefined && d.tvaExclueParAssurance > 0
-          ? d.tvaExclueParAssurance
-          : totalTvaFacture)
-      : 0;
-
-    const commissionVal = d.commission !== undefined && d.commission !== null
-      ? Number(d.commission)
-      : (d.partenaire?.commission !== undefined && d.partenaire?.commission !== null
-          ? Number(d.partenaire.commission)
-          : (d.partenaire?.tauxCommissionPourcent
-              ? +((prixFactureTTC * d.partenaire.tauxCommissionPourcent) / 100).toFixed(2)
-              : 0));
-
-    // RESTE ( PRIX FACTURE MOINS TVA ( pour pro location voiture) et FRANCHISE)
-    const resteVal = Math.max(0, +(prixFactureTTC - tvaVal - franchiseVal).toFixed(2));
+    const {
+      prestationFaite,
+      prixArticlesTTC,
+      prixMontageTTC,
+      commissionVal,
+      tvaVal,
+      franchiseVal,
+      prixFactureTTC,
+      resteVal,
+    } = computeAzurGlassDossierBreakdown(d, factures, bonsSortie);
 
     return {
       'DATE': formatDate(d.dateCreation || d.dateSinistre),
@@ -235,8 +281,8 @@ export function exportEtatAzurGlassExcel(
       'Prestation faite': prestationFaite,
       'COMPAGNIE Assurance': d.assurance?.nom || 'Assurance',
       'MAT': formatMatricule(d.vehicule.immatriculation, 'LATIN'),
-      'PRIX': prixArticlesHT,
-      'MONTAGE': prixMontageHT,
+      'PRIX': prixArticlesTTC,
+      'MONTAGE': prixMontageTTC,
       'COMMISSION': commissionVal,
       'TVA': tvaVal,
       'FRANCHISE': franchiseVal,
