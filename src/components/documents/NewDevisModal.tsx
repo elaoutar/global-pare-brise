@@ -95,17 +95,10 @@ export const NewDevisModal: React.FC<Props> = ({
       },
       {
         id: 'l-2',
-        designation: 'Kit colle polyuréthane & primaire d\'adhérence',
-        codeEurocode: 'SIKA-300ML',
+        designation: 'Montage (Main d\'œuvre pose & dépose + Kit colle polyuréthane)',
+        codeEurocode: 'MONTAGE',
         quantite: 1,
-        prixTTC: 150,
-      },
-      {
-        id: 'l-3',
-        designation: 'Main d\'œuvre pose et dépose vitrage collé',
-        codeEurocode: '',
-        quantite: 1,
-        prixTTC: 150,
+        prixTTC: 300,
       },
     ];
   });

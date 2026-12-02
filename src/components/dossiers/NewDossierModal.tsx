@@ -196,8 +196,7 @@ export const NewDossierModal: React.FC<Props> = ({
   
   // Prestations unit prices (Saisis en DH TTC)
   const [prixVitrageTTC, setPrixVitrageTTC] = useState<number>(1500);
-  const [prixColleTTC, setPrixColleTTC] = useState<number>(180);
-  const [prixMainOeuvreTTC, setPrixMainOeuvreTTC] = useState<number>(120);
+  const [prixMontageTTC, setPrixMontageTTC] = useState<number>(300);
   const [lignesPrestationsExtra, setLignesPrestationsExtra] = useState<
     { id: string; designation: string; prixTTC: number }[]
   >([]);
@@ -285,7 +284,7 @@ export const NewDossierModal: React.FC<Props> = ({
 
   // Dynamic Financials Calculations (Total TTC saisi -> Calcul automatique du HT et TVA)
   const extraPrestationsTotalTTC = lignesPrestationsExtra.reduce((sum, item) => sum + (Number(item.prixTTC) || 0), 0);
-  const dynamicTotalTTC = +(Number(prixVitrageTTC) + Number(prixColleTTC) + Number(prixMainOeuvreTTC) + extraPrestationsTotalTTC).toFixed(2);
+  const dynamicTotalTTC = +(Number(prixVitrageTTC) + Number(prixMontageTTC) + extraPrestationsTotalTTC).toFixed(2);
   const dynamicTotalHT = +(dynamicTotalTTC / 1.20).toFixed(2);
   const dynamicTotalTVA = +(dynamicTotalTTC - dynamicTotalHT).toFixed(2);
 
@@ -294,7 +293,7 @@ export const NewDossierModal: React.FC<Props> = ({
     const art = stockArticles.find((a) => a.id === artId);
     if (art) {
       setPrixVitrageTTC(art.prixVenteHT); // Stock prixVente is now TTC
-      const newTotalTTC = art.prixVenteHT + prixColleTTC + prixMainOeuvreTTC + extraPrestationsTotalTTC;
+      const newTotalTTC = art.prixVenteHT + prixMontageTTC + extraPrestationsTotalTTC;
       setPrixTotalTTC(Math.round(newTotalTTC));
     }
   };
@@ -448,8 +447,7 @@ export const NewDossierModal: React.FC<Props> = ({
     });
 
     const vitrageHT = +(Number(prixVitrageTTC) / 1.20).toFixed(2);
-    const colleHT = +(Number(prixColleTTC) / 1.20).toFixed(2);
-    const mainOeuvreHT = +(Number(prixMainOeuvreTTC) / 1.20).toFixed(2);
+    const montageHT = +(Number(prixMontageTTC) / 1.20).toFixed(2);
 
     const finalLignes: LigneFacture[] = [
       {
@@ -461,18 +459,11 @@ export const NewDossierModal: React.FC<Props> = ({
         totalHT: vitrageHT,
       },
       {
-        designation: 'Kit colle polyuréthane & primaire d\'adhérence certifié',
+        designation: 'Montage (Main d\'œuvre pose & dépose + Kit colle polyuréthane)',
         quantite: 1,
-        prixUnitaireHT: colleHT,
+        prixUnitaireHT: montageHT,
         tauxTva: 20,
-        totalHT: colleHT,
-      },
-      {
-        designation: 'Main d\'œuvre pose et dépose vitrage collé',
-        quantite: 1,
-        prixUnitaireHT: mainOeuvreHT,
-        tauxTva: 20,
-        totalHT: mainOeuvreHT,
+        totalHT: montageHT,
       },
       ...extraLines,
     ];
@@ -1498,7 +1489,7 @@ export const NewDossierModal: React.FC<Props> = ({
                           onChange={(e) => {
                             const val = +e.target.value;
                             setPrixTotalTTC(val);
-                            setPrixVitrageTTC(Math.max(0, val - prixColleTTC - prixMainOeuvreTTC - extraPrestationsTotalTTC));
+                            setPrixVitrageTTC(Math.max(0, val - prixMontageTTC - extraPrestationsTotalTTC));
                           }}
                           className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono font-bold text-brand-800 focus:ring-2 focus:ring-brand-500 focus:outline-none"
                         />
@@ -1671,11 +1662,11 @@ export const NewDossierModal: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  {/* 2. Main d'œuvre */}
+                  {/* 2. Montage (Main d'œuvre + Kit Colle) */}
                   <div className="flex items-center justify-between gap-3 p-2.5 bg-slate-50 rounded-lg border border-slate-200">
                     <div className="flex-1">
-                      <span className="font-bold text-slate-800 block">2. Main d'œuvre Pose & Dépose Vitrage</span>
-                      <span className="text-[11px] text-slate-500">Démontage accessoires, préparation baie, application primaire & pose</span>
+                      <span className="font-bold text-slate-800 block">2. Montage</span>
+                      <span className="text-[11px] text-slate-500">Main d'œuvre pose & dépose vitrage + Fourniture Kit colle polyuréthane & primaire d'adhérence</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <label className="text-[11px] font-semibold text-slate-600">Prix TTC :</label>
@@ -1683,29 +1674,8 @@ export const NewDossierModal: React.FC<Props> = ({
                         <input
                           type="number"
                           min="0"
-                          value={prixMainOeuvreTTC}
-                          onChange={(e) => setPrixMainOeuvreTTC(+e.target.value)}
-                          className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-right font-mono font-bold text-slate-900 focus:ring-2 focus:ring-brand-500"
-                        />
-                        <span className="absolute right-1.5 top-1 text-[10px] text-slate-400 pointer-events-none">DH</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 3. Colle */}
-                  <div className="flex items-center justify-between gap-3 p-2.5 bg-slate-50 rounded-lg border border-slate-200">
-                    <div className="flex-1">
-                      <span className="font-bold text-slate-800 block">3. Fourniture Kit Colle & Primaire d'adhérence</span>
-                      <span className="text-[11px] text-slate-500">Mastic polyuréthane certifié constructeur (300ml) + tampon activateur</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <label className="text-[11px] font-semibold text-slate-600">Prix TTC :</label>
-                      <div className="relative w-28">
-                        <input
-                          type="number"
-                          min="0"
-                          value={prixColleTTC}
-                          onChange={(e) => setPrixColleTTC(+e.target.value)}
+                          value={prixMontageTTC}
+                          onChange={(e) => setPrixMontageTTC(+e.target.value)}
                           className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-right font-mono font-bold text-slate-900 focus:ring-2 focus:ring-brand-500"
                         />
                         <span className="absolute right-1.5 top-1 text-[10px] text-slate-400 pointer-events-none">DH</span>

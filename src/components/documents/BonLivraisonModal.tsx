@@ -148,9 +148,8 @@ export const BonLivraisonModal: React.FC<Props> = ({
     // 3. Reconstitution des prestations depuis le dossier
     if (dossier) {
       const totalDossierTTC = dossier.montantTotalTTC || 1100;
-      const colleTTC = 180;
-      const moTTC = 120;
-      const vitrageTTC = Math.max(0, +(totalDossierTTC - colleTTC - moTTC).toFixed(2));
+      const montageTTC = 300;
+      const vitrageTTC = Math.max(0, +(totalDossierTTC - montageTTC).toFixed(2));
 
       return [
         {
@@ -161,18 +160,11 @@ export const BonLivraisonModal: React.FC<Props> = ({
           totalTTC: vitrageTTC,
         },
         {
-          designation: 'Kit colle polyuréthane & primaire d\'adhérence haute résistance',
-          codeEurocode: 'COLLE-PU',
+          designation: 'Montage (Main d\'œuvre pose & dépose + Kit colle polyuréthane)',
+          codeEurocode: 'MONTAGE',
           quantite: 1,
-          prixUnitaireTTC: colleTTC,
-          totalTTC: colleTTC,
-        },
-        {
-          designation: 'Main d\'œuvre spécialisée pose & dépose vitrage',
-          codeEurocode: 'MO-POSE',
-          quantite: 1,
-          prixUnitaireTTC: moTTC,
-          totalTTC: moTTC,
+          prixUnitaireTTC: montageTTC,
+          totalTTC: montageTTC,
         },
       ];
     }
