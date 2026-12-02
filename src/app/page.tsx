@@ -1155,6 +1155,9 @@ export default function Home() {
   };
 
   const handleSaveEditedDossier = async (updatedDossier: DossierSinistre) => {
+    const previousDossier = dossiers.find((d) => d.id === updatedDossier.id);
+    const dateChanged = previousDossier && previousDossier.dateCreation !== updatedDossier.dateCreation;
+
     registerLocalDossierSave(updatedDossier);
     setDossiers((prev) => {
       const updated = prev.map((d) => (d.id === updatedDossier.id ? updatedDossier : d));
@@ -1176,6 +1179,7 @@ export default function Home() {
           const totalTVA = +(updatedDossier.montantTotalTTC - totalHT).toFixed(2);
           const uFac: Facture = {
             ...f,
+            dateEmission: dateChanged ? updatedDossier.dateCreation : f.dateEmission,
             totalHT,
             totalTVA,
             totalTTC: updatedDossier.montantTotalTTC,
@@ -1200,6 +1204,7 @@ export default function Home() {
         if (b.dossierId === updatedDossier.id || (updatedDossier.bonLivraisonId && b.id === updatedDossier.bonLivraisonId)) {
           const uBL: BonLivraison = {
             ...b,
+            dateLivraison: dateChanged ? updatedDossier.dateCreation : b.dateLivraison,
             receptionnaireNom: updatedDossier.client.nom,
             receptionnaireCin: updatedDossier.client.cin,
             clientNom: updatedDossier.client.nom,
@@ -1221,6 +1226,20 @@ export default function Home() {
       saveSharedStorage('gp_shared_bons_livraison', updatedBLs);
       return updatedBLs;
     });
+
+    // Mettre à jour la date du bon de sortie lié si la date du dossier a changé
+    if (dateChanged) {
+      setBonsSortie((prev) => {
+        const updatedBSs = prev.map((bs) => {
+          if (bs.dossierId === updatedDossier.id || (updatedDossier.bonSortieId && bs.id === updatedDossier.bonSortieId)) {
+            return { ...bs, dateSortie: updatedDossier.dateCreation };
+          }
+          return bs;
+        });
+        saveSharedStorage('gp_shared_bons_sortie', updatedBSs);
+        return updatedBSs;
+      });
+    }
 
     setEditingDossier(null);
     showToast(`Dossier ${updatedDossier.numeroDossier} modifié avec succès.`);

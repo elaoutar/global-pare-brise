@@ -34,6 +34,11 @@ export const EditDossierModal: React.FC<Props> = ({
   onClose,
   onSave,
 }) => {
+  // Date du Dossier / Prestation
+  const [dateCreation, setDateCreation] = useState(
+    (dossier.dateCreation || '').split('T')[0] || new Date().toISOString().split('T')[0]
+  );
+
   // Client Info
   const [clientNom, setClientNom] = useState(dossier.client.nom);
   const [clientTel, setClientTel] = useState(dossier.client.telephone);
@@ -83,8 +88,13 @@ export const EditDossierModal: React.FC<Props> = ({
       ? Math.max(0, +(Number(montantTotalTTC) - effectiveFranchise - effectiveTvaExclue).toFixed(2))
       : 0;
 
+    const oldDate = (dossier.dateCreation || '').split('T')[0];
+    const shouldSyncAzurDate = isAssurance && dossier.dateEnvoiAzurGlass && dossier.dateEnvoiAzurGlass.split('T')[0] === oldDate;
+
     const updated: DossierSinistre = {
       ...dossier,
+      dateCreation: dateCreation || dossier.dateCreation,
+      dateEnvoiAzurGlass: shouldSyncAzurDate ? dateCreation : dossier.dateEnvoiAzurGlass,
       client: {
         ...dossier.client,
         nom: clientNom.trim(),
@@ -155,6 +165,28 @@ export const EditDossierModal: React.FC<Props> = ({
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 text-xs bg-slate-50/50">
           
+          {/* Section 0: Date du Dossier / Prestation */}
+          <div className="bg-white p-4 rounded-xl border border-emerald-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+              <div>
+                <label className="block font-bold text-slate-800 uppercase tracking-wider text-[11px]">
+                  Date du Dossier / Prestation *
+                </label>
+                <span className="text-[11px] text-slate-500">
+                  Synchronisée automatiquement avec la Facture, le Bon de Livraison et le Bon de Sortie liés
+                </span>
+              </div>
+            </div>
+            <input
+              type="date"
+              required
+              value={dateCreation}
+              onChange={(e) => setDateCreation(e.target.value)}
+              className="px-3 py-2 border border-slate-300 rounded-lg bg-white font-mono font-bold text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+            />
+          </div>
+
           {/* Section 1: Client */}
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3">
             <div className="flex items-center gap-1.5 pb-2 border-b border-slate-100 text-slate-800 font-bold uppercase tracking-wider text-[11px]">

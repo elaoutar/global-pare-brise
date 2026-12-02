@@ -77,6 +77,9 @@ export const NewDossierModal: React.FC<Props> = ({
   // Type Dossier : Assurance vs Particulier Comptant
   const [typeDossier, setTypeDossier] = useState<TypeDossier>('ASSURANCE');
 
+  // Date du Dossier / Prestation (modifiable pour saisie rétroactive)
+  const [dateDossier, setDateDossier] = useState(() => new Date().toISOString().split('T')[0]);
+
   // Numéro de Facture (automatique & modifiable)
   const [customNumeroFacture, setCustomNumeroFacture] = useState('');
   const [isFactureNumManuallyEdited, setIsFactureNumManuallyEdited] = useState(false);
@@ -389,7 +392,7 @@ export const NewDossierModal: React.FC<Props> = ({
     const selectedArticle = modeVitrage === 'STOCK' ? stockArticles.find((a) => a.id === selectedArticleId) : undefined;
 
     const dossierId = `dos-${Date.now()}`;
-    const dateNow = new Date().toISOString().split('T')[0];
+    const dateNow = dateDossier || new Date().toISOString().split('T')[0];
     const seq = Math.floor(1000 + Math.random() * 9000);
     const numDossier = `DOS-2026-${seq}`;
 
@@ -488,7 +491,7 @@ export const NewDossierModal: React.FC<Props> = ({
       destinataire: isAssurance ? 'AZUR_GLASS' : 'CLIENT',
       dateEmission: dateNow,
       dateEcheance: isAssurance 
-        ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+        ? new Date(new Date(dateNow).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
         : dateNow,
       lignes: finalLignes,
       totalHT: computedTotalHT,
@@ -708,6 +711,25 @@ export const NewDossierModal: React.FC<Props> = ({
                   <span>Client particulier sans bris de glace : règlement direct atelier (sans passer par l'assurance).</span>
                 </div>
               )}
+
+              {/* Date du Dossier / Prestation */}
+              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <label className="block text-xs font-bold text-slate-800">
+                    Date du Dossier / Prestation *
+                  </label>
+                  <span className="text-[11px] text-slate-500">
+                    Modifiable si la prestation a été faite un autre jour (ex: fin de mois précédent)
+                  </span>
+                </div>
+                <input
+                  type="date"
+                  required
+                  value={dateDossier}
+                  onChange={(e) => setDateDossier(e.target.value)}
+                  className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-900 bg-white focus:ring-2 focus:ring-brand-500 focus:outline-none"
+                />
+              </div>
 
               {/* 3 Emplacements d'immatriculation marocaine */}
               <div className={`bg-white p-3.5 rounded-xl border shadow-sm ${!vehiculeImm.trim() && stepError ? 'border-red-400 bg-red-50/20' : 'border-slate-200'}`}>
