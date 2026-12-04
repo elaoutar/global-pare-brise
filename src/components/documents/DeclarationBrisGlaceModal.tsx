@@ -167,7 +167,7 @@ export const DeclarationBrisGlaceModal: React.FC<Props> = ({ dossier, onClose })
                   </span>
                   <span className="mx-2 text-slate-400 font-bold shrink-0">*</span>
                   <span
-                    className="inline-block whitespace-nowrap font-mono font-black text-slate-950 text-base sm:text-lg bg-slate-100 px-3 py-1 rounded border border-slate-300"
+                    className="whitespace-nowrap font-mono font-black text-slate-950 text-base sm:text-lg"
                     dir="ltr"
                   >
                     {immatriculation}
@@ -206,7 +206,7 @@ export const DeclarationBrisGlaceModal: React.FC<Props> = ({ dossier, onClose })
                   </strong>{' '}
                   immatriculé sous le numéro{' '}
                   <strong
-                    className="inline-block whitespace-nowrap font-mono font-black bg-slate-50 px-2.5 py-0.5 rounded border border-slate-200 align-baseline"
+                    className="whitespace-nowrap font-mono font-black text-slate-950"
                     dir="ltr"
                   >
                     {immatriculation}
