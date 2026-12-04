@@ -136,44 +136,47 @@ export const DeclarationBrisGlaceModal: React.FC<Props> = ({ dossier, onClose })
         <div className="overflow-x-auto bg-slate-100/60 p-2 sm:p-6 flex justify-center">
           <div 
             ref={printRef}
-            className="a4-document print-page p-8 sm:p-14 text-slate-900 text-sm sm:text-base leading-relaxed shadow-sm border border-slate-200/80 rounded-xl bg-white w-full max-w-[800px] min-h-[1050px] flex flex-col justify-between"
+            className="a4-document print-page p-8 sm:p-12 text-slate-900 text-sm sm:text-base leading-relaxed shadow-sm border border-slate-200/80 rounded-xl bg-white w-full max-w-[794px]"
           >
             <div>
               {/* En-tête des informations Société / Véhicule */}
-              <div className="space-y-3.5 font-sans pb-8 border-b border-slate-200">
+              <div className="space-y-3 font-sans pb-6 border-b border-slate-200">
                 <div className="flex items-baseline">
-                  <span className="w-48 font-black uppercase text-slate-900 tracking-wider text-sm sm:text-base">
+                  <span className="w-44 sm:w-48 shrink-0 font-black uppercase text-slate-900 tracking-wider text-sm sm:text-base">
                     NOM
                   </span>
-                  <span className="mx-2 text-slate-400 font-bold">*</span>
-                  <span className="font-extrabold text-base sm:text-lg text-slate-950 uppercase">
+                  <span className="mx-2 text-slate-400 font-bold shrink-0">*</span>
+                  <span className="font-extrabold text-base sm:text-lg text-slate-950 uppercase break-words">
                     {nomSociete || dossier.client.nom}
                   </span>
                 </div>
 
                 <div className="flex items-baseline">
-                  <span className="w-48 font-black uppercase text-slate-900 tracking-wider text-sm sm:text-base">
+                  <span className="w-44 sm:w-48 shrink-0 font-black uppercase text-slate-900 tracking-wider text-sm sm:text-base">
                     N° de police
                   </span>
-                  <span className="mx-2 text-slate-400 font-bold">*</span>
-                  <span className="font-mono font-bold text-slate-900 text-base">
+                  <span className="mx-2 text-slate-400 font-bold shrink-0">*</span>
+                  <span className="font-mono font-bold text-slate-900 text-base break-all">
                     {numeroPolice}
                   </span>
                 </div>
 
                 <div className="flex items-baseline">
-                  <span className="w-48 font-black uppercase text-slate-900 tracking-wider text-sm sm:text-base">
+                  <span className="w-44 sm:w-48 shrink-0 font-black uppercase text-slate-900 tracking-wider text-sm sm:text-base">
                     N° d’immatriculation
                   </span>
-                  <span className="mx-2 text-slate-400 font-bold">*</span>
-                  <span className="font-mono font-black text-slate-950 text-base sm:text-lg bg-slate-100 px-3 py-1 rounded border border-slate-300">
+                  <span className="mx-2 text-slate-400 font-bold shrink-0">*</span>
+                  <span
+                    className="inline-block whitespace-nowrap font-mono font-black text-slate-950 text-base sm:text-lg bg-slate-100 px-3 py-1 rounded border border-slate-300"
+                    dir="ltr"
+                  >
                     {immatriculation}
                   </span>
                 </div>
               </div>
 
               {/* Lieu et Date (aligné à droite avec marge) */}
-              <div className="text-right mt-14 mb-14 font-medium text-slate-800 text-base">
+              <div className="text-right mt-8 mb-8 font-medium text-slate-800 text-base">
                 <p className="font-semibold">{villeDate}</p>
                 <p className="text-xs text-slate-500 mt-1">
                   À l'attention de la compagnie : <strong className="text-slate-700">{cieNom}</strong> ({agenceNom})
@@ -181,14 +184,14 @@ export const DeclarationBrisGlaceModal: React.FC<Props> = ({ dossier, onClose })
               </div>
 
               {/* Objet du document */}
-              <div className="mb-10">
+              <div className="mb-8">
                 <h2 className="text-lg sm:text-xl font-black text-slate-950 uppercase tracking-wide underline underline-offset-8 decoration-2 decoration-slate-900">
                   Objet : Déclaration de bris de glaces
                 </h2>
               </div>
 
               {/* Corps de la lettre (Respect strict du modèle fourni) */}
-              <div className="space-y-6 text-slate-900 text-base sm:text-lg leading-loose mt-8">
+              <div className="space-y-5 text-slate-900 text-base sm:text-lg leading-loose mt-6">
                 <p>
                   Nous avons l’honneur de vous déclarer{' '}
                   <span className="font-black underline decoration-slate-400 decoration-1">
@@ -202,12 +205,15 @@ export const DeclarationBrisGlaceModal: React.FC<Props> = ({ dossier, onClose })
                     {marqueVehicule}
                   </strong>{' '}
                   immatriculé sous le numéro{' '}
-                  <strong className="font-mono font-black bg-slate-50 px-2 py-0.5 rounded border border-slate-200">
+                  <strong
+                    className="inline-block whitespace-nowrap font-mono font-black bg-slate-50 px-2.5 py-0.5 rounded border border-slate-200 align-baseline"
+                    dir="ltr"
+                  >
                     {immatriculation}
                   </strong>
                 </p>
 
-                <p className="pt-2">
+                <p className="pt-1">
                   a été endommagé dans des circonstances{' '}
                   <span className="font-bold">{circonstances}</span>.
                 </p>
@@ -219,7 +225,7 @@ export const DeclarationBrisGlaceModal: React.FC<Props> = ({ dossier, onClose })
             </div>
 
             {/* Zone Signature & Cachet de la société */}
-            <div className="pt-16 pb-8 border-t border-slate-200">
+            <div className="mt-14 pt-8 border-t border-slate-200">
               <div className="flex justify-between items-end">
                 <div className="text-xs text-slate-400 space-y-1">
                   <p>Réf Sinistre : <span className="font-mono font-semibold text-slate-600">{dossier.numeroSinistre || dossier.numeroDossier}</span></p>
