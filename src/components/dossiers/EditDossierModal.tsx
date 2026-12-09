@@ -432,6 +432,7 @@ export const EditDossierModal: React.FC<Props> = ({
                   step="0.01"
                   required
                   value={montantTotalTTC}
+                  onWheel={(e) => e.currentTarget.blur()}
                   onChange={(e) => setMontantTotalTTC(Number(e.target.value))}
                   className="w-full px-3 py-2 border rounded-lg bg-white font-mono font-bold text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                 />
@@ -447,6 +448,7 @@ export const EditDossierModal: React.FC<Props> = ({
                       type="number"
                       step="0.01"
                       value={montantFranchise}
+                      onWheel={(e) => e.currentTarget.blur()}
                       onChange={(e) => setMontantFranchise(Number(e.target.value))}
                       className="w-full px-3 py-2 border rounded-lg bg-white font-mono focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                     />
@@ -469,6 +471,7 @@ export const EditDossierModal: React.FC<Props> = ({
                       type="number"
                       step="0.01"
                       value={tvaExclueParAssurance}
+                      onWheel={(e) => e.currentTarget.blur()}
                       onChange={(e) => setTvaExclueParAssurance(Number(e.target.value))}
                       className="w-full px-3 py-2 border rounded-lg bg-white font-mono focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                     />
@@ -482,6 +485,7 @@ export const EditDossierModal: React.FC<Props> = ({
                       type="number"
                       step="0.01"
                       value={commission}
+                      onWheel={(e) => e.currentTarget.blur()}
                       onChange={(e) => setCommission(Number(e.target.value))}
                       className="w-full px-3 py-2 border rounded-lg bg-white font-mono focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                     />
