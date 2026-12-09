@@ -208,6 +208,7 @@ export const NewDossierModal: React.FC<Props> = ({
   const [montantFranchise, setMontantFranchise] = useState(200);
   const [franchiseOfferte, setFranchiseOfferte] = useState(true);
   const [tvaExclueParAssurance, setTvaExclueParAssurance] = useState<number>(0); // Montant DH TVA exclu par l'assurance pour Pro/Location
+  const [commissionMontant, setCommissionMontant] = useState<number>(0);
   const [poseurNom, setPoseurNom] = useState('Karim Bennani (Atelier)');
 
   // Retail Payment options at file creation
@@ -574,9 +575,11 @@ export const NewDossierModal: React.FC<Props> = ({
       franchiseOfferte: isAssurance ? franchiseOfferte : false,
       tvaExclueParAssurance: effectiveTvaExclue,
       montantReversementAzurGlass: netReversementAzur,
-      commission: selectedPartenaire?.tauxCommissionPourcent 
-        ? +((computedTotalTTC * selectedPartenaire.tauxCommissionPourcent) / 100).toFixed(2) 
-        : 0,
+      commission: commissionMontant > 0
+        ? Number(commissionMontant)
+        : (selectedPartenaire?.tauxCommissionPourcent 
+            ? +((computedTotalTTC * selectedPartenaire.tauxCommissionPourcent) / 100).toFixed(2) 
+            : 0),
       statut: (typeDossier === 'PARTICULIER_COMPTANT' && reglementImmediat) 
         ? 'VALIDE_REGLE' 
         : (isAssurance ? 'ENVOYE_AZUR_GLASS' : 'EN_COURS_POSE'),
@@ -1467,7 +1470,7 @@ export const NewDossierModal: React.FC<Props> = ({
                       </label>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
                         <label className="block text-xs font-medium text-slate-600 mb-1">
                           Montant Franchise (DH)
@@ -1475,17 +1478,33 @@ export const NewDossierModal: React.FC<Props> = ({
                         <input
                           type="number"
                           value={montantFranchise}
+                          onWheel={(e) => e.currentTarget.blur()}
                           onChange={(e) => setMontantFranchise(+e.target.value)}
                           className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono focus:ring-2 focus:ring-brand-500 focus:outline-none"
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-slate-600 mb-1">
-                          Montant Prestation Accordée (TTC)
+                          Commission (DH)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={commissionMontant}
+                          onWheel={(e) => e.currentTarget.blur()}
+                          onChange={(e) => setCommissionMontant(Math.max(0, Number(e.target.value) || 0))}
+                          placeholder="0"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono font-bold text-slate-900 focus:ring-2 focus:ring-brand-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">
+                          Montant Accordé (TTC)
                         </label>
                         <input
                           type="number"
                           value={prixTotalTTC}
+                          onWheel={(e) => e.currentTarget.blur()}
                           onChange={(e) => {
                             const val = +e.target.value;
                             setPrixTotalTTC(val);
