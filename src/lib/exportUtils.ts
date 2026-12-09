@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { DossierSinistre, Facture, ReglementRecette, BonSortie } from '@/types';
+import { DossierSinistre, Facture, ReglementRecette, BonSortie, BonLivraison } from '@/types';
 import { formatDate } from './utils';
 import { formatMatricule } from './matriculeMaroc';
 import { GARAGE_INFO } from './data';
@@ -157,9 +157,15 @@ export interface AzurGlassDossierBreakdown {
 export function computeAzurGlassDossierBreakdown(
   d: DossierSinistre,
   factures?: Facture[],
-  bonsSortie?: BonSortie[]
+  bonsSortie?: BonSortie[],
+  bonsLivraison?: BonLivraison[]
 ): AzurGlassDossierBreakdown {
-  // 1. Facture liée
+  // 1. Bon de Livraison lié (Source prioritaire pour les montants exacts saisis / modifiés sur le BL)
+  const matchedBL = bonsLivraison?.find(
+    (b) => b.dossierId === d.id || (d.bonLivraisonId && b.id === d.bonLivraisonId)
+  );
+
+  // 2. Facture liée
   const matchedFacture = factures?.find(
     (f) =>
       f.dossierId === d.id ||
@@ -167,15 +173,64 @@ export function computeAzurGlassDossierBreakdown(
       (d.factureClientId && f.id === d.factureClientId)
   );
 
-  // 2. Montant Facture TTC
-  const prixFactureTTC = matchedFacture ? matchedFacture.totalTTC : (d.montantTotalTTC || 0);
+  const blHasPricedLignes = Boolean(
+    matchedBL &&
+    matchedBL.lignes &&
+    matchedBL.lignes.length > 0 &&
+    matchedBL.lignes.some((l) => Number(l.totalTTC || l.prixUnitaireTTC || l.totalHT || l.prixUnitaireHT || 0) > 0)
+  );
 
-  // 3. Prestation faite (produits montés depuis facture) + PRIX TTC & MONTAGE TTC (Main d'œuvre + Kit colle)
+  // 3. Montant Facture TTC (priorité au BL si présent avec prix, sinon Facture, sinon Dossier)
+  const prixFactureTTC = blHasPricedLignes
+    ? (Number(matchedBL!.totalTTC) > 0
+        ? Number(matchedBL!.totalTTC)
+        : +matchedBL!.lignes.reduce((acc, l) => {
+            const qte = Number(l.quantite) || 1;
+            const lineTTC = Number(l.totalTTC) || (Number(l.prixUnitaireTTC) ? Number(l.prixUnitaireTTC) * qte : (Number(l.totalHT || 0) * 1.20));
+            return acc + lineTTC;
+          }, 0).toFixed(2))
+    : (matchedFacture ? matchedFacture.totalTTC : (d.montantTotalTTC || 0));
+
+  // 4. Prestation faite + PRIX TTC & MONTAGE TTC (Main d'œuvre + Kit colle)
   let prestationFaite = '';
   let prixArticlesTTC = 0;
   let prixMontageTTC = 0;
 
-  if (matchedFacture && matchedFacture.lignes && matchedFacture.lignes.length > 0) {
+  if (blHasPricedLignes && matchedBL) {
+    const blLignes = matchedBL.lignes;
+    const lignesMontage = blLignes.filter((l) => isMontageOuColleLine(l.designation));
+    const lignesArticles = blLignes.filter((l) => !isMontageOuColleLine(l.designation));
+
+    const getLineTTC = (l: typeof blLignes[number]) => {
+      const qte = Number(l.quantite) || 1;
+      if (Number(l.totalTTC) > 0) return Number(l.totalTTC);
+      if (Number(l.prixUnitaireTTC) > 0) return +(Number(l.prixUnitaireTTC) * qte).toFixed(2);
+      if (Number(l.totalHT) > 0) return +(Number(l.totalHT) * 1.20).toFixed(2);
+      if (Number(l.prixUnitaireHT) > 0) return +(Number(l.prixUnitaireHT) * qte * 1.20).toFixed(2);
+      return 0;
+    };
+
+    if (lignesArticles.length > 0) {
+      prestationFaite = lignesArticles
+        .map((l) => `${l.designation}${l.quantite > 1 ? ` (x${l.quantite})` : ''}`)
+        .join(' + ');
+      prixArticlesTTC = +lignesArticles.reduce((acc, l) => acc + getLineTTC(l), 0).toFixed(2);
+    } else {
+      prestationFaite = getProduitPrincipal(d, bonsSortie, factures);
+    }
+
+    if (lignesMontage.length > 0) {
+      prixMontageTTC = +lignesMontage.reduce((acc, l) => acc + getLineTTC(l), 0).toFixed(2);
+    } else {
+      prixMontageTTC = 0;
+    }
+
+    if (lignesArticles.length === 0) {
+      prixArticlesTTC = Math.max(0, +(prixFactureTTC - prixMontageTTC).toFixed(2));
+    } else if (Math.abs((prixArticlesTTC + prixMontageTTC) - prixFactureTTC) <= 0.1) {
+      prixArticlesTTC = Math.max(0, +(prixFactureTTC - prixMontageTTC).toFixed(2));
+    }
+  } else if (matchedFacture && matchedFacture.lignes && matchedFacture.lignes.length > 0) {
     const lignesMontage = matchedFacture.lignes.filter((l) => isMontageOuColleLine(l.designation));
     const lignesArticles = matchedFacture.lignes.filter((l) => !isMontageOuColleLine(l.designation));
 
@@ -259,7 +314,8 @@ export function exportEtatAzurGlassExcel(
   dossiers: DossierSinistre[],
   periodeOuFiltre: string = 'Global',
   factures?: Facture[],
-  bonsSortie?: BonSortie[]
+  bonsSortie?: BonSortie[],
+  bonsLivraison?: BonLivraison[]
 ) {
   const dossiersAzur = dossiers.filter((d) => d.typeDossier === 'ASSURANCE');
   const rows = dossiersAzur.map((d) => {
@@ -272,7 +328,7 @@ export function exportEtatAzurGlassExcel(
       franchiseVal,
       prixFactureTTC,
       resteVal,
-    } = computeAzurGlassDossierBreakdown(d, factures, bonsSortie);
+    } = computeAzurGlassDossierBreakdown(d, factures, bonsSortie, bonsLivraison);
 
     return {
       'DATE': formatDate(d.dateCreation || d.dateSinistre),

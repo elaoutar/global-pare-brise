@@ -5,6 +5,7 @@ import {
   DossierSinistre, 
   ArticleStock, 
   Facture, 
+  LigneFacture,
   BonSortie, 
   BonLivraison,
   BonLivraisonLigne,
@@ -1612,9 +1613,54 @@ export default function Home() {
     );
     if (!matchedFacture) {
       const isAssurance = dossier.typeDossier === 'ASSURANCE';
+      const matchedBL = bonsLivraison.find((b) => b.dossierId === dossier.id || (dossier.bonLivraisonId && b.id === dossier.bonLivraisonId));
       const newFactureNumero = getNextNumeroFacture(isAssurance ? 'AZUR_GLASS' : 'CLIENT', factures);
-      const totalHT = +(dossier.montantTotalTTC / 1.2).toFixed(2);
-      const totalTVA = +(dossier.montantTotalTTC - totalHT).toFixed(2);
+      const blHasPricedLignes = Boolean(
+        matchedBL &&
+        matchedBL.lignes &&
+        matchedBL.lignes.length > 0 &&
+        matchedBL.lignes.some((l) => Number(l.totalTTC || l.prixUnitaireTTC || l.totalHT || l.prixUnitaireHT || 0) > 0)
+      );
+      const effectiveTTC = blHasPricedLignes && Number(matchedBL!.totalTTC) > 0
+        ? Number(matchedBL!.totalTTC)
+        : dossier.montantTotalTTC;
+      const totalHT = +(effectiveTTC / 1.2).toFixed(2);
+      const totalTVA = +(effectiveTTC - totalHT).toFixed(2);
+      const factureLignes: LigneFacture[] = blHasPricedLignes
+        ? matchedBL!.lignes.map((l) => {
+            const qte = Number(l.quantite) || 1;
+            const puHT = Number(l.prixUnitaireHT) > 0
+              ? Number(l.prixUnitaireHT)
+              : +((Number(l.prixUnitaireTTC) || (Number(l.totalTTC) ? Number(l.totalTTC) / qte : 0)) / 1.20).toFixed(2);
+            const totHT = Number(l.totalHT) > 0
+              ? Number(l.totalHT)
+              : +(puHT * qte).toFixed(2);
+            return {
+              designation: l.designation,
+              codeEurocode: l.codeEurocode,
+              quantite: qte,
+              prixUnitaireHT: puHT,
+              tauxTva: 20,
+              totalHT: totHT,
+            };
+          })
+        : [
+            {
+              designation: `Pare-Brise conforme ${dossier.vehicule.marque} ${dossier.vehicule.modele} (${dossier.vehicule.annee})`,
+              quantite: 1,
+              prixUnitaireHT: +(totalHT - 250).toFixed(2),
+              tauxTva: 20,
+              totalHT: +(totalHT - 250).toFixed(2),
+            },
+            {
+              designation: 'Montage (Main d\'œuvre pose & dépose + Kit colle polyuréthane)',
+              quantite: 1,
+              prixUnitaireHT: 250,
+              tauxTva: 20,
+              totalHT: 250,
+            },
+          ];
+
       matchedFacture = {
         id: `fac-${Date.now()}`,
         numeroFacture: newFactureNumero,
@@ -1624,25 +1670,10 @@ export default function Home() {
         dateEcheance: isAssurance 
           ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
           : dossier.dateCreation,
-        lignes: [
-          {
-            designation: `Pare-Brise conforme ${dossier.vehicule.marque} ${dossier.vehicule.modele} (${dossier.vehicule.annee})`,
-            quantite: 1,
-            prixUnitaireHT: +(totalHT - 250).toFixed(2),
-            tauxTva: 20,
-            totalHT: +(totalHT - 250).toFixed(2),
-          },
-          {
-            designation: 'Montage (Main d\'œuvre pose & dépose + Kit colle polyuréthane)',
-            quantite: 1,
-            prixUnitaireHT: 250,
-            tauxTva: 20,
-            totalHT: 250,
-          },
-        ],
+        lignes: factureLignes,
         totalHT,
         totalTVA,
-        totalTTC: dossier.montantTotalTTC,
+        totalTTC: effectiveTTC,
         montantRegle: 0,
         statutPaiement: 'EN_ATTENTE',
         clientNom: dossier.client.nom,
@@ -1850,21 +1881,68 @@ export default function Home() {
       prev ? { ...prev, bonLivraison: updatedBL } : null
     );
 
-    // 3. Mettre à jour le dossier rattaché si présent
+    // 3. Mettre à jour le dossier et la facture rattachés si présents (cohérence BL -> Dossier & Facture)
     if (updatedBL.dossierId) {
+      const blTotalTTC = Number(updatedBL.totalTTC) || 0;
       setDossiers((prev) => {
         const updated = prev.map((d) => {
           if (d.id === updatedBL.dossierId) {
-            return {
+            const newTotalTTC = blTotalTTC > 0 ? blTotalTTC : d.montantTotalTTC;
+            const uDossier: DossierSinistre = {
               ...d,
               bonLivraisonId: updatedBL.id,
+              montantTotalTTC: newTotalTTC,
+              montantPriseEnChargeAssurance: d.typeDossier === 'ASSURANCE' ? newTotalTTC : d.montantPriseEnChargeAssurance,
             };
+            registerLocalDossierSave(uDossier);
+            saveDossierToSupabase(uDossier);
+            return uDossier;
           }
           return d;
         });
         saveSharedStorage('gp_shared_dossiers', updated);
         return updated;
       });
+
+      if (updatedBL.lignes && updatedBL.lignes.length > 0 && blTotalTTC > 0) {
+        setFactures((prev) => {
+          const updatedFacs = prev.map((f) => {
+            if (f.dossierId === updatedBL.dossierId) {
+              const newLignes: LigneFacture[] = updatedBL.lignes.map((l) => {
+                const qte = Number(l.quantite) || 1;
+                const puHT = Number(l.prixUnitaireHT) > 0
+                  ? Number(l.prixUnitaireHT)
+                  : +((Number(l.prixUnitaireTTC) || (Number(l.totalTTC) ? Number(l.totalTTC) / qte : 0)) / 1.20).toFixed(2);
+                const totHT = Number(l.totalHT) > 0
+                  ? Number(l.totalHT)
+                  : +(puHT * qte).toFixed(2);
+                return {
+                  designation: l.designation,
+                  codeEurocode: l.codeEurocode,
+                  quantite: qte,
+                  prixUnitaireHT: puHT,
+                  tauxTva: 20,
+                  totalHT: totHT,
+                };
+              });
+              const totalHT = +(blTotalTTC / 1.20).toFixed(2);
+              const totalTVA = +(blTotalTTC - totalHT).toFixed(2);
+              const uFac: Facture = {
+                ...f,
+                lignes: newLignes,
+                totalHT,
+                totalTVA,
+                totalTTC: blTotalTTC,
+              };
+              saveFactureToSupabase(uFac);
+              return uFac;
+            }
+            return f;
+          });
+          saveSharedStorage('gp_shared_factures', updatedFacs);
+          return updatedFacs;
+        });
+      }
     }
 
     // 4. Sauvegarder dans Supabase Cloud
@@ -2283,6 +2361,7 @@ export default function Home() {
             assurances={assurances}
             recettes={recettes}
             bonsSortie={bonsSortie}
+            bonsLivraison={bonsLivraison}
             factures={factures}
             onOpenBackup={() => setShowBackupModal(true)}
           />

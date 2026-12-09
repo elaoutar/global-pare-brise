@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { DossierSinistre, Assurance, ReglementRecette, BonSortie, Facture } from '@/types';
+import { DossierSinistre, Assurance, ReglementRecette, BonSortie, Facture, BonLivraison } from '@/types';
 import { formatDH, formatDate } from '@/lib/utils';
 import { GARAGE_INFO, AZUR_GLASS_INFO } from '@/lib/data';
 import { 
@@ -35,6 +35,7 @@ interface Props {
   assurances: Assurance[];
   recettes: ReglementRecette[];
   bonsSortie?: BonSortie[];
+  bonsLivraison?: BonLivraison[];
   factures?: Facture[];
   onOpenBackup?: () => void;
 }
@@ -44,6 +45,7 @@ export const RapportsExportView: React.FC<Props> = ({
   assurances,
   recettes,
   bonsSortie,
+  bonsLivraison,
   factures,
   onOpenBackup,
 }) => {
@@ -137,7 +139,7 @@ export const RapportsExportView: React.FC<Props> = ({
   });
 
   const azurBreakdowns = typeRapport === 'AZUR_GLASS'
-    ? filteredDossiers.map((d) => ({ dossier: d, ...computeAzurGlassDossierBreakdown(d, factures, bonsSortie) }))
+    ? filteredDossiers.map((d) => ({ dossier: d, ...computeAzurGlassDossierBreakdown(d, factures, bonsSortie, bonsLivraison) }))
     : [];
 
   const totalAzurPrixArticles = azurBreakdowns.reduce((acc, b) => acc + b.prixArticlesTTC, 0);
@@ -164,7 +166,7 @@ export const RapportsExportView: React.FC<Props> = ({
       const filtreLabel = selectedAssuranceId !== 'ALL' 
         ? assurances.find((a) => a.id === selectedAssuranceId)?.nom || 'Compagnie' 
         : selectedTypeClientAzur;
-      exportEtatAzurGlassExcel(filteredDossiers, `${filtreLabel}_${periodeLabel}`, factures, bonsSortie);
+      exportEtatAzurGlassExcel(filteredDossiers, `${filtreLabel}_${periodeLabel}`, factures, bonsSortie, bonsLivraison);
     } else if (typeRapport === 'PARTICULIERS') {
       exportEtatParticuliersExcel(filteredDossiers, periodeLabel, bonsSortie, factures);
     } else if (typeRapport === 'MENSUEL') {
