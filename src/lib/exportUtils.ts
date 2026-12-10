@@ -180,8 +180,8 @@ export function computeAzurGlassDossierBreakdown(
     matchedBL.lignes.some((l) => Number(l.totalTTC || l.prixUnitaireTTC || l.totalHT || l.prixUnitaireHT || 0) > 0)
   );
 
-  // 3. Montant Facture TTC (priorité au BL si présent avec prix, sinon Facture, sinon Dossier)
-  const prixFactureTTC = blHasPricedLignes
+  // 3. Montant Facture TTC de base (priorité au BL si présent avec prix, sinon Facture, sinon Dossier)
+  const basePrixFactureTTC = blHasPricedLignes
     ? (Number(matchedBL!.totalTTC) > 0
         ? Number(matchedBL!.totalTTC)
         : +matchedBL!.lignes.reduce((acc, l) => {
@@ -226,9 +226,9 @@ export function computeAzurGlassDossierBreakdown(
     }
 
     if (lignesArticles.length === 0) {
-      prixArticlesTTC = Math.max(0, +(prixFactureTTC - prixMontageTTC).toFixed(2));
-    } else if (Math.abs((prixArticlesTTC + prixMontageTTC) - prixFactureTTC) <= 0.1) {
-      prixArticlesTTC = Math.max(0, +(prixFactureTTC - prixMontageTTC).toFixed(2));
+      prixArticlesTTC = Math.max(0, +(basePrixFactureTTC - prixMontageTTC).toFixed(2));
+    } else if (Math.abs((prixArticlesTTC + prixMontageTTC) - basePrixFactureTTC) <= 0.1) {
+      prixArticlesTTC = Math.max(0, +(basePrixFactureTTC - prixMontageTTC).toFixed(2));
     }
   } else if (matchedFacture && matchedFacture.lignes && matchedFacture.lignes.length > 0) {
     const lignesMontage = matchedFacture.lignes.filter((l) => isMontageOuColleLine(l.designation));
@@ -247,27 +247,27 @@ export function computeAzurGlassDossierBreakdown(
         .reduce((acc, l) => acc + ((l.totalHT || 0) * (1 + (l.tauxTva ?? 20) / 100)), 0)
         .toFixed(2);
     } else {
-      prixMontageTTC = prixFactureTTC >= 300 ? 300 : 0;
+      prixMontageTTC = basePrixFactureTTC >= 300 ? 300 : 0;
     }
 
     if (lignesArticles.length > 0) {
       const rawArticlesTTC = +lignesArticles
         .reduce((acc, l) => acc + ((l.totalHT || 0) * (1 + (l.tauxTva ?? 20) / 100)), 0)
         .toFixed(2);
-      // Ajustement mineur d'arrondi HT->TTC (<= 0.10 DH) pour garantir PRIX + MONTAGE == PRIX FACTURE
-      prixArticlesTTC = Math.abs((rawArticlesTTC + prixMontageTTC) - prixFactureTTC) <= 0.1
-        ? Math.max(0, +(prixFactureTTC - prixMontageTTC).toFixed(2))
+      // Ajustement mineur d'arrondi HT->TTC (<= 0.10 DH) pour garantir PRIX + MONTAGE == basePrixFactureTTC
+      prixArticlesTTC = Math.abs((rawArticlesTTC + prixMontageTTC) - basePrixFactureTTC) <= 0.1
+        ? Math.max(0, +(basePrixFactureTTC - prixMontageTTC).toFixed(2))
         : rawArticlesTTC;
     } else {
-      prixArticlesTTC = Math.max(0, +(prixFactureTTC - prixMontageTTC).toFixed(2));
+      prixArticlesTTC = Math.max(0, +(basePrixFactureTTC - prixMontageTTC).toFixed(2));
     }
   } else {
     prestationFaite = getProduitPrincipal(d, bonsSortie, factures);
-    prixMontageTTC = prixFactureTTC >= 300 ? 300 : 0;
-    prixArticlesTTC = Math.max(0, +(prixFactureTTC - prixMontageTTC).toFixed(2));
+    prixMontageTTC = basePrixFactureTTC >= 300 ? 300 : 0;
+    prixArticlesTTC = Math.max(0, +(basePrixFactureTTC - prixMontageTTC).toFixed(2));
   }
 
-  // 4. Déductions & Commission
+  // 5. Déductions & Commission
   const franchiseVal = !d.franchiseOfferte ? (d.montantFranchise || 0) : 0;
 
   const isProOrLocation =
@@ -277,7 +277,7 @@ export function computeAzurGlassDossierBreakdown(
 
   const totalTvaFacture = matchedFacture
     ? matchedFacture.totalTVA
-    : +(prixFactureTTC - +(prixFactureTTC / 1.20)).toFixed(2);
+    : +(basePrixFactureTTC - +(basePrixFactureTTC / 1.20)).toFixed(2);
 
   const tvaVal = isProOrLocation
     ? (d.tvaExclueParAssurance !== undefined && d.tvaExclueParAssurance > 0
@@ -290,8 +290,11 @@ export function computeAzurGlassDossierBreakdown(
     : (d.partenaire?.commission !== undefined && d.partenaire?.commission !== null
         ? Number(d.partenaire.commission)
         : (d.partenaire?.tauxCommissionPourcent
-            ? +((prixFactureTTC * d.partenaire.tauxCommissionPourcent) / 100).toFixed(2)
+            ? +((basePrixFactureTTC * d.partenaire.tauxCommissionPourcent) / 100).toFixed(2)
             : 0));
+
+  // Dans le rapport uniquement : PRIX FACTURE inclut le montant de la commission si renseigné
+  const prixFactureTTC = +(basePrixFactureTTC + commissionVal).toFixed(2);
 
   // RESTE ( PRIX FACTURE MOINS TVA ( pour pro location voiture) et FRANCHISE)
   const resteVal = Math.max(0, +(prixFactureTTC - tvaVal - franchiseVal).toFixed(2));
