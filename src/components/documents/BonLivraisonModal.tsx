@@ -241,9 +241,25 @@ export const BonLivraisonModal: React.FC<Props> = ({
   const [editTvaExclue, setEditTvaExclue] = useState<number>(
     bonLivraison.tvaExclue ?? Number(dossier?.tvaExclueParAssurance) ?? 0
   );
-  const [editCommission, setEditCommission] = useState<number>(
-    bonLivraison.commission ?? Number(dossier?.commission) ?? 0
-  );
+  const resolvedInitialCommission =
+    bonLivraison.commission !== undefined && bonLivraison.commission !== null && Number(bonLivraison.commission) > 0
+      ? Number(bonLivraison.commission)
+      : (Number(dossier?.commission) || 0);
+
+  const [editCommission, setEditCommission] = useState<number>(resolvedInitialCommission);
+  const [hasSavedQuickComm, setHasSavedQuickComm] = useState(false);
+
+  const handleSaveQuickCommission = () => {
+    const val = Math.max(0, Number(editCommission) || 0);
+    if (onUpdateBonLivraison) {
+      onUpdateBonLivraison({
+        ...bonLivraison,
+        commission: val,
+      });
+    }
+    setHasSavedQuickComm(true);
+    setTimeout(() => setHasSavedQuickComm(false), 2500);
+  };
 
   const [selectedStockId, setSelectedStockId] = useState('');
 
@@ -312,7 +328,11 @@ export const BonLivraisonModal: React.FC<Props> = ({
     setEditObservations(bonLivraison.observations || defaultObs);
     setEditFranchise(bonLivraison.montantFranchise ?? dossier?.montantFranchise ?? 0);
     setEditTvaExclue(bonLivraison.tvaExclue ?? Number(dossier?.tvaExclueParAssurance) ?? 0);
-    setEditCommission(bonLivraison.commission ?? Number(dossier?.commission) ?? 0);
+    setEditCommission(
+      bonLivraison.commission !== undefined && bonLivraison.commission !== null && Number(bonLivraison.commission) > 0
+        ? Number(bonLivraison.commission)
+        : (Number(dossier?.commission) || 0)
+    );
   }, [bonLivraison, dossier, defaultObs, fallbackVehiculeFromObs, fallbackImmatFromObs]);
 
   // Actions d'édition des lignes
@@ -480,52 +500,92 @@ export const BonLivraisonModal: React.FC<Props> = ({
           onClose={onClose}
         />
 
-        {/* Barre d'édition d'observations & options (visible en mode document uniquement) */}
+        {/* Barre d'édition rapide (Observation, Commission & Multi-vitrages - visible à l'écran uniquement) */}
         {!isEditing && (
-          <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 no-print">
-            <div className="flex-1 flex items-center gap-2">
-              <FileText className="w-4 h-4 text-indigo-600 flex-shrink-0" />
-              <span className="text-xs font-bold text-slate-800 whitespace-nowrap">Observation :</span>
-              <input
-                type="text"
-                value={observations}
-                onChange={(e) => setObservations(e.target.value)}
-                onBlur={handleSaveObs}
-                placeholder="Ajouter une observation ou mention particulière..."
-                className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleSaveObs}
-                className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold transition shadow-xs whitespace-nowrap"
-              >
-                {hasSavedObs ? (
-                  <>
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Enregistré !</span>
-                  </>
-                ) : (
-                  <>
-                    <Save className="w-3.5 h-3.5" />
-                    <span>Enregistrer</span>
-                  </>
-                )}
-              </button>
+          <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-6 py-3 space-y-2.5 no-print">
+            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+              <div className="flex-1 flex items-center gap-2">
+                <FileText className="w-4 h-4 text-indigo-600 flex-shrink-0" />
+                <span className="text-xs font-bold text-slate-800 whitespace-nowrap">Observation :</span>
+                <input
+                  type="text"
+                  value={observations}
+                  onChange={(e) => setObservations(e.target.value)}
+                  onBlur={handleSaveObs}
+                  placeholder="Ajouter une observation ou mention particulière..."
+                  className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveObs}
+                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold transition shadow-xs whitespace-nowrap"
+                >
+                  {hasSavedObs ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Enregistré !</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-3.5 h-3.5" />
+                      <span>Enregistrer</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Toggle Multi-véhicules */}
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 bg-white px-3 py-1.5 rounded-lg border border-slate-300 cursor-pointer hover:bg-slate-50 transition whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={hideVehicleInfo}
+                  onChange={(e) => setHideVehicleInfo(e.target.checked)}
+                  className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500"
+                />
+                <span className="flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-indigo-600" />
+                  Livraison Multi-Vitrages (Sans matricule)
+                </span>
+              </label>
             </div>
 
-            {/* Toggle Multi-véhicules */}
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 bg-white px-3 py-1.5 rounded-lg border border-slate-300 cursor-pointer hover:bg-slate-50 transition whitespace-nowrap">
-              <input
-                type="checkbox"
-                checked={hideVehicleInfo}
-                onChange={(e) => setHideVehicleInfo(e.target.checked)}
-                className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500"
-              />
-              <span className="flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-indigo-600" />
-                Livraison Multi-Vitrages (Sans matricule)
+            {/* Ligne rapide Commission (non imprimée) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/80">
+              <div className="flex items-center gap-2">
+                <Coins className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                <span className="text-xs font-bold text-slate-800 whitespace-nowrap">Commission (DH) :</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={editCommission}
+                  onWheel={(e) => e.currentTarget.blur()}
+                  onChange={(e) => setEditCommission(Math.max(0, parseFloat(e.target.value) || 0))}
+                  placeholder="0"
+                  className="w-28 px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveQuickCommission}
+                  className="flex items-center justify-center gap-1.5 px-3 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg text-xs font-bold transition shadow-xs whitespace-nowrap"
+                >
+                  {hasSavedQuickComm ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Commission enregistrée !</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-3.5 h-3.5" />
+                      <span>Valider Commission</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <span className="text-[11px] text-slate-500 italic">
+                (Usage interne & Rapport AZUR GLASS — non imprimé sur le BL client)
               </span>
-            </label>
+            </div>
           </div>
         )}
 
