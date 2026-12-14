@@ -295,8 +295,8 @@ export function computeAzurGlassDossierBreakdown(
                 ? +((basePrixFactureTTC * d.partenaire.tauxCommissionPourcent) / 100).toFixed(2)
                 : 0)));
 
-  // Dans le rapport uniquement : PRIX FACTURE inclut le montant de la commission si renseigné
-  const prixFactureTTC = +(basePrixFactureTTC + commissionVal).toFixed(2);
+  // Dans le rapport uniquement : PRIX FACTURE = PRIX + MONTAGE + COMMISSION (évite tout double comptage si totalTTC du BL/dossier incluait déjà la commission)
+  const prixFactureTTC = +(prixArticlesTTC + prixMontageTTC + commissionVal).toFixed(2);
 
   // RESTE ( PRIX FACTURE MOINS TVA ( pour pro location voiture) et FRANCHISE)
   const resteVal = Math.max(0, +(prixFactureTTC - tvaVal - franchiseVal).toFixed(2));
