@@ -906,30 +906,46 @@ export const fetchBonsLivraisonFromSupabase = async (): Promise<BonLivraison[] |
 
     if (!data) return [];
 
-    return data.map((row: any) => ({
-      id: row.id,
-      numeroBL: row.numero_bl,
-      dossierId: row.dossier_id || undefined,
-      clientNom: row.client_nom || undefined,
-      clientTelephone: row.client_telephone || undefined,
-      clientCin: row.client_cin || undefined,
-      clientVille: row.client_ville || undefined,
-      clientAdresse: row.client_adresse || undefined,
-      isMultiVehicules: Boolean(row.is_multi_vehicules),
-      vehiculeInfo: row.vehicule_info || undefined,
-      immatriculation: normalizeMatriculeText(row.immatriculation),
-      dateLivraison: row.date_livraison,
-      livreurPoseur: row.livreur_poseur || 'Poseur Atelier',
-      receptionnaireNom: row.receptionnaire_nom || row.client_nom || 'Client',
-      receptionnaireCin: row.receptionnaire_cin || row.client_cin || undefined,
-      lignes: row.lignes || [],
-      totalHT: Number(row.total_ht || 0),
-      totalTTC: Number(row.total_ttc || 0),
-      montantFranchise: Number(row.montant_franchise || 0),
-      tvaExclue: Number(row.tva_exclue || 0),
-      observations: normalizeMatriculeText(row.observations),
-      created_at: row.created_at,
-    }));
+    return data.map((row: any) => {
+      const rawLignes = Array.isArray(row.lignes) ? row.lignes : [];
+      const meta = rawLignes[0]?._meta || {};
+      const cleanLignes = rawLignes.map((l: any) => {
+        if (l && typeof l === 'object' && '_meta' in l) {
+          const { _meta, ...rest } = l;
+          return rest;
+        }
+        return l;
+      });
+      const resolvedCommission = row.commission !== undefined && row.commission !== null
+        ? Number(row.commission)
+        : (meta.commission !== undefined ? Number(meta.commission) : undefined);
+
+      return {
+        id: row.id,
+        numeroBL: row.numero_bl,
+        dossierId: row.dossier_id === 'DIRECT' ? undefined : (row.dossier_id || undefined),
+        clientNom: row.client_nom || undefined,
+        clientTelephone: row.client_telephone || undefined,
+        clientCin: row.client_cin || undefined,
+        clientVille: row.client_ville || undefined,
+        clientAdresse: row.client_adresse || undefined,
+        isMultiVehicules: Boolean(row.is_multi_vehicules),
+        vehiculeInfo: row.vehicule_info || undefined,
+        immatriculation: normalizeMatriculeText(row.immatriculation),
+        dateLivraison: row.date_livraison,
+        livreurPoseur: row.livreur_poseur || 'Poseur Atelier',
+        receptionnaireNom: row.receptionnaire_nom || row.client_nom || 'Client',
+        receptionnaireCin: row.receptionnaire_cin || row.client_cin || undefined,
+        lignes: cleanLignes,
+        totalHT: Number(row.total_ht || 0),
+        totalTTC: Number(row.total_ttc || 0),
+        montantFranchise: Number(row.montant_franchise || 0),
+        tvaExclue: Number(row.tva_exclue || 0),
+        commission: resolvedCommission,
+        observations: normalizeMatriculeText(row.observations),
+        created_at: row.created_at,
+      };
+    });
   } catch (err) {
     console.warn('Exception fetch bons livraison Supabase:', err);
     return null;
@@ -940,6 +956,13 @@ export const saveBonLivraisonToSupabase = async (bl: BonLivraison): Promise<bool
   if (!isSupabaseConfigured || !supabase) return false;
 
   try {
+    const baseLignes = Array.isArray(bl.lignes) ? bl.lignes : [];
+    const lignesWithMeta = bl.commission !== undefined
+      ? (baseLignes.length > 0
+          ? baseLignes.map((l, idx) => (idx === 0 ? { ...l, _meta: { commission: Number(bl.commission) || 0 } } : l))
+          : [{ designation: 'Prestation vitrage', quantite: 1, _meta: { commission: Number(bl.commission) || 0 } }])
+      : baseLignes;
+
     const payload = {
       id: bl.id,
       numero_bl: bl.numeroBL,
@@ -956,7 +979,7 @@ export const saveBonLivraisonToSupabase = async (bl: BonLivraison): Promise<bool
       livreur_poseur: bl.livreurPoseur || 'Poseur Atelier',
       receptionnaire_nom: bl.receptionnaireNom || bl.clientNom || 'Client',
       receptionnaire_cin: bl.receptionnaireCin || bl.clientCin || null,
-      lignes: bl.lignes || [],
+      lignes: lignesWithMeta,
       total_ht: Number(bl.totalHT || 0),
       total_ttc: Number(bl.totalTTC || 0),
       montant_franchise: Number(bl.montantFranchise || 0),

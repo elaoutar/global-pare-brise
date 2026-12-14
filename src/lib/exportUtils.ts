@@ -285,13 +285,15 @@ export function computeAzurGlassDossierBreakdown(
         : totalTvaFacture)
     : 0;
 
-  const commissionVal = d.commission !== undefined && d.commission !== null
-    ? Number(d.commission)
-    : (d.partenaire?.commission !== undefined && d.partenaire?.commission !== null
-        ? Number(d.partenaire.commission)
-        : (d.partenaire?.tauxCommissionPourcent
-            ? +((basePrixFactureTTC * d.partenaire.tauxCommissionPourcent) / 100).toFixed(2)
-            : 0));
+  const commissionVal = matchedBL?.commission !== undefined && matchedBL.commission !== null && Number(matchedBL.commission) > 0
+    ? Number(matchedBL.commission)
+    : (d.commission !== undefined && d.commission !== null
+        ? Number(d.commission)
+        : (d.partenaire?.commission !== undefined && d.partenaire?.commission !== null
+            ? Number(d.partenaire.commission)
+            : (d.partenaire?.tauxCommissionPourcent
+                ? +((basePrixFactureTTC * d.partenaire.tauxCommissionPourcent) / 100).toFixed(2)
+                : 0)));
 
   // Dans le rapport uniquement : PRIX FACTURE inclut le montant de la commission si renseigné
   const prixFactureTTC = +(basePrixFactureTTC + commissionVal).toFixed(2);

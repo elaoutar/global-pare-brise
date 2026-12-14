@@ -258,6 +258,7 @@ export interface BonLivraison {
   totalTTC?: number;
   montantFranchise?: number;
   tvaExclue?: number;
+  commission?: number;
   observations?: string;
   created_at?: string;
 }

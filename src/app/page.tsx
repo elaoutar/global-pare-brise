@@ -527,6 +527,7 @@ export default function Home() {
       totalTTC: newFacture?.totalTTC || newDossier.montantTotalTTC,
       montantFranchise: newDossier.montantFranchise,
       tvaExclue: newDossier.tvaExclueParAssurance,
+      commission: newDossier.commission || 0,
       observations: `Véhicule ${newDossier.vehicule.marque} ${newDossier.vehicule.modele} (${newDossier.vehicule.immatriculation}) remis conforme.`,
     };
 
@@ -1211,6 +1212,7 @@ export default function Home() {
             totalTTC: updatedDossier.montantTotalTTC,
             montantFranchise: updatedDossier.montantFranchise,
             tvaExclue: updatedDossier.tvaExclueParAssurance,
+            commission: updatedDossier.commission || 0,
           };
           saveBonLivraisonToSupabase(uBL);
           return uBL;
@@ -1778,6 +1780,7 @@ export default function Home() {
         totalTTC: matchedFacture?.totalTTC || dossier.montantTotalTTC,
         montantFranchise: dossier.montantFranchise,
         tvaExclue: dossier.tvaExclueParAssurance,
+        commission: dossier.commission || 0,
         observations: `Véhicule ${dossier.vehicule.marque} ${dossier.vehicule.modele} (${dossier.vehicule.immatriculation}) remis au client en parfait état de conformité.`,
       };
       setBonsLivraison((prev) => {
@@ -1893,6 +1896,7 @@ export default function Home() {
               bonLivraisonId: updatedBL.id,
               montantTotalTTC: newTotalTTC,
               montantPriseEnChargeAssurance: d.typeDossier === 'ASSURANCE' ? newTotalTTC : d.montantPriseEnChargeAssurance,
+              ...(updatedBL.commission !== undefined ? { commission: Number(updatedBL.commission) || 0 } : {}),
             };
             registerLocalDossierSave(uDossier);
             saveDossierToSupabase(uDossier);

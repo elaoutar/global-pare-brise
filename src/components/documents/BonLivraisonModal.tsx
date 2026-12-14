@@ -241,6 +241,9 @@ export const BonLivraisonModal: React.FC<Props> = ({
   const [editTvaExclue, setEditTvaExclue] = useState<number>(
     bonLivraison.tvaExclue ?? Number(dossier?.tvaExclueParAssurance) ?? 0
   );
+  const [editCommission, setEditCommission] = useState<number>(
+    bonLivraison.commission ?? Number(dossier?.commission) ?? 0
+  );
 
   const [selectedStockId, setSelectedStockId] = useState('');
 
@@ -309,6 +312,7 @@ export const BonLivraisonModal: React.FC<Props> = ({
     setEditObservations(bonLivraison.observations || defaultObs);
     setEditFranchise(bonLivraison.montantFranchise ?? dossier?.montantFranchise ?? 0);
     setEditTvaExclue(bonLivraison.tvaExclue ?? Number(dossier?.tvaExclueParAssurance) ?? 0);
+    setEditCommission(bonLivraison.commission ?? Number(dossier?.commission) ?? 0);
   }, [bonLivraison, dossier, defaultObs, fallbackVehiculeFromObs, fallbackImmatFromObs]);
 
   // Actions d'édition des lignes
@@ -413,6 +417,7 @@ export const BonLivraisonModal: React.FC<Props> = ({
       totalHT: editTotalHT,
       montantFranchise: Number(editFranchise) || 0,
       tvaExclue: Number(editTvaExclue) || 0,
+      commission: Number(editCommission) || 0,
       observations: editObservations.trim(),
     };
 
@@ -827,13 +832,13 @@ export const BonLivraisonModal: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Section 5: Franchise & TVA (Optionnel) */}
+            {/* Section 5: Franchise, TVA & Commission */}
             <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
               <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2 border-b border-slate-100 pb-2">
                 <Coins className="w-4 h-4 text-indigo-600" />
-                5. Décompte Financier (Franchise & TVA)
+                5. Décompte Financier (Franchise, TVA & Commission)
               </h4>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Montant Franchise (DH)</label>
                   <input
@@ -841,6 +846,7 @@ export const BonLivraisonModal: React.FC<Props> = ({
                     step="0.01"
                     min="0"
                     value={editFranchise}
+                    onWheel={(e) => e.currentTarget.blur()}
                     onChange={(e) => setEditFranchise(Math.max(0, parseFloat(e.target.value) || 0))}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-slate-900 focus:ring-2 focus:ring-indigo-500"
                     placeholder="0.00"
@@ -853,8 +859,22 @@ export const BonLivraisonModal: React.FC<Props> = ({
                     step="0.01"
                     min="0"
                     value={editTvaExclue}
+                    onWheel={(e) => e.currentTarget.blur()}
                     onChange={(e) => setEditTvaExclue(Math.max(0, parseFloat(e.target.value) || 0))}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-slate-900 focus:ring-2 focus:ring-indigo-500"
+                    placeholder="0.00"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Commission (DH)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={editCommission}
+                    onWheel={(e) => e.currentTarget.blur()}
+                    onChange={(e) => setEditCommission(Math.max(0, parseFloat(e.target.value) || 0))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500"
                     placeholder="0.00"
                   />
                 </div>
