@@ -117,10 +117,19 @@ export const BonLivraisonModal: React.FC<Props> = ({
   };
 
   // Récupérer toutes les prestations et vitrages livrés avec leurs prix en TTC pour la vue document
+  const effectiveCommission = useMemo(() => {
+    if (bonLivraison.commission !== undefined && bonLivraison.commission !== null && Number(bonLivraison.commission) > 0) {
+      return Number(bonLivraison.commission);
+    }
+    return Number(dossier?.commission) || 0;
+  }, [bonLivraison.commission, dossier?.commission]);
+
   const prestationsLignes = useMemo(() => {
+    let baseLines: { designation: string; codeEurocode: string; quantite: number; prixUnitaireTTC: number; totalTTC: number }[] = [];
+
     // 1. Si le bon de livraison a déjà ses lignes enregistrées
     if (bonLivraison.lignes && bonLivraison.lignes.length > 0) {
-      return bonLivraison.lignes.map((l) => {
+      baseLines = bonLivraison.lignes.map((l) => {
         const qte = l.quantite || 1;
         const puTTC = Number(l.prixUnitaireTTC) || (l.totalTTC ? +(Number(l.totalTTC) / qte).toFixed(2) : (l.prixUnitaireHT ? +(Number(l.prixUnitaireHT) * 1.20).toFixed(2) : 0));
         const totTTC = Number(l.totalTTC) || +(puTTC * qte).toFixed(2);
@@ -132,26 +141,22 @@ export const BonLivraisonModal: React.FC<Props> = ({
           totalTTC: totTTC,
         };
       });
-    }
-
-    // 2. Si la facture liée existe avec ses prestations complètes
-    if (facture && facture.lignes && facture.lignes.length > 0) {
-      return facture.lignes.map((l) => ({
+    } else if (facture && facture.lignes && facture.lignes.length > 0) {
+      // 2. Si la facture liée existe avec ses prestations complètes
+      baseLines = facture.lignes.map((l) => ({
         designation: l.designation,
         codeEurocode: l.codeEurocode || '-',
         quantite: l.quantite || 1,
         prixUnitaireTTC: +(l.prixUnitaireHT * 1.20).toFixed(2),
         totalTTC: +(l.totalHT * 1.20).toFixed(2),
       }));
-    }
-
-    // 3. Reconstitution des prestations depuis le dossier
-    if (dossier) {
+    } else if (dossier) {
+      // 3. Reconstitution des prestations depuis le dossier
       const totalDossierTTC = dossier.montantTotalTTC || 1100;
       const montageTTC = 300;
-      const vitrageTTC = Math.max(0, +(totalDossierTTC - montageTTC).toFixed(2));
+      const vitrageTTC = Math.max(0, +(totalDossierTTC - montageTTC - effectiveCommission).toFixed(2));
 
-      return [
+      baseLines = [
         {
           designation: `Vitrage ${dossier.vehicule.marque} ${dossier.vehicule.modele} (${dossier.vehicule.annee})`,
           codeEurocode: bonLivraison.lignes?.[0]?.codeEurocode || `PB-${dossier.vehicule.marque.slice(0, 3).toUpperCase()}`,
@@ -169,8 +174,25 @@ export const BonLivraisonModal: React.FC<Props> = ({
       ];
     }
 
-    return [];
-  }, [bonLivraison, facture, dossier]);
+    // Ajouter automatiquement la ligne Commission au tableau du BL si renseignée et pas déjà présente
+    if (
+      effectiveCommission > 0 &&
+      !baseLines.some((l) => l.designation.toLowerCase().includes('commission'))
+    ) {
+      baseLines = [
+        ...baseLines,
+        {
+          designation: 'Commission',
+          codeEurocode: 'COMMISSION',
+          quantite: 1,
+          prixUnitaireTTC: effectiveCommission,
+          totalTTC: effectiveCommission,
+        },
+      ];
+    }
+
+    return baseLines;
+  }, [bonLivraison, facture, dossier, effectiveCommission]);
 
   // Total pièces en mode document
   const totalQuantiteArticles = useMemo(() => {
@@ -179,8 +201,10 @@ export const BonLivraisonModal: React.FC<Props> = ({
 
   // Total dans le BL en TTC en mode document
   const totalPrestationsTTC = useMemo(() => {
-    if (bonLivraison.totalTTC && bonLivraison.totalTTC > 0) return Number(bonLivraison.totalTTC);
-    return +(prestationsLignes.reduce((sum, l) => sum + (l.totalTTC || 0), 0)).toFixed(2);
+    if (prestationsLignes.length > 0) {
+      return +(prestationsLignes.reduce((sum, l) => sum + (l.totalTTC || 0), 0)).toFixed(2);
+    }
+    return Number(bonLivraison.totalTTC || 0);
   }, [prestationsLignes, bonLivraison]);
 
   // Décompte Assurance / AZUR GLASS (si dossier assurance)
@@ -247,70 +271,33 @@ export const BonLivraisonModal: React.FC<Props> = ({
       : (Number(dossier?.commission) || 0);
 
   const [editCommission, setEditCommission] = useState<number>(resolvedInitialCommission);
-  const [hasSavedQuickComm, setHasSavedQuickComm] = useState(false);
-
-  const handleSaveQuickCommission = () => {
-    const val = Math.max(0, Number(editCommission) || 0);
-    if (onUpdateBonLivraison) {
-      onUpdateBonLivraison({
-        ...bonLivraison,
-        commission: val,
-      });
-    }
-    setHasSavedQuickComm(true);
-    setTimeout(() => setHasSavedQuickComm(false), 2500);
-  };
-
   const [selectedStockId, setSelectedStockId] = useState('');
 
-  // Lignes éditables pré-remplies
+  // Lignes éditables pré-remplies (incluant la ligne Commission si présente)
   const [editLignes, setEditLignes] = useState<
     { id: string; designation: string; codeEurocode: string; quantite: number; prixUnitaireTTC: number }[]
-  >(() => {
-    if (bonLivraison.lignes && bonLivraison.lignes.length > 0) {
-      return bonLivraison.lignes.map((l, i) => {
-        const qte = l.quantite || 1;
-        const puTTC = Number(l.prixUnitaireTTC) || (l.totalTTC ? +(Number(l.totalTTC) / qte).toFixed(2) : (l.prixUnitaireHT ? +(Number(l.prixUnitaireHT) * 1.20).toFixed(2) : 0));
-        return {
-          id: `el-${i}-${Date.now()}`,
-          designation: l.designation,
-          codeEurocode: l.codeEurocode || '',
-          quantite: qte,
-          prixUnitaireTTC: puTTC,
-        };
-      });
-    }
-    return [];
-  });
+  >(() =>
+    prestationsLignes.map((l, i) => ({
+      id: `el-${i}-${Date.now()}`,
+      designation: l.designation,
+      codeEurocode: l.codeEurocode !== '-' ? l.codeEurocode : '',
+      quantite: l.quantite || 1,
+      prixUnitaireTTC: l.prixUnitaireTTC || 0,
+    }))
+  );
 
-  // Synchronisation des lignes avec les prestations si initialement vides
+  // Synchronisation des lignes avec prestationsLignes
   useEffect(() => {
-    if (bonLivraison.lignes && bonLivraison.lignes.length > 0) {
-      setEditLignes(
-        bonLivraison.lignes.map((l, i) => {
-          const qte = l.quantite || 1;
-          const puTTC = Number(l.prixUnitaireTTC) || (l.totalTTC ? +(Number(l.totalTTC) / qte).toFixed(2) : (l.prixUnitaireHT ? +(Number(l.prixUnitaireHT) * 1.20).toFixed(2) : 0));
-          return {
-            id: `el-${i}-${Date.now()}`,
-            designation: l.designation,
-            codeEurocode: l.codeEurocode || '',
-            quantite: qte,
-            prixUnitaireTTC: puTTC,
-          };
-        })
-      );
-    } else if (prestationsLignes && prestationsLignes.length > 0) {
-      setEditLignes(
-        prestationsLignes.map((l, i) => ({
-          id: `el-${i}-${Date.now()}`,
-          designation: l.designation,
-          codeEurocode: l.codeEurocode !== '-' ? l.codeEurocode : '',
-          quantite: l.quantite || 1,
-          prixUnitaireTTC: l.prixUnitaireTTC || 0,
-        }))
-      );
-    }
-  }, [bonLivraison.lignes, prestationsLignes]);
+    setEditLignes(
+      prestationsLignes.map((l, i) => ({
+        id: `el-${i}-${Date.now()}`,
+        designation: l.designation,
+        codeEurocode: l.codeEurocode !== '-' ? l.codeEurocode : '',
+        quantite: l.quantite || 1,
+        prixUnitaireTTC: l.prixUnitaireTTC || 0,
+      }))
+    );
+  }, [prestationsLignes]);
 
   // Synchronisation générale si le prop bonLivraison change
   useEffect(() => {
@@ -403,6 +390,11 @@ export const BonLivraisonModal: React.FC<Props> = ({
       return;
     }
 
+    const commLine = editLignes.find((l) => l.designation.toLowerCase().includes('commission'));
+    const finalCommission = commLine
+      ? +((Number(commLine.prixUnitaireTTC) || 0) * (Number(commLine.quantite) || 1)).toFixed(2)
+      : (Number(editCommission) || 0);
+
     const updatedBL: BonLivraison = {
       ...bonLivraison,
       numeroBL: cleanNum,
@@ -437,7 +429,7 @@ export const BonLivraisonModal: React.FC<Props> = ({
       totalHT: editTotalHT,
       montantFranchise: Number(editFranchise) || 0,
       tvaExclue: Number(editTvaExclue) || 0,
-      commission: Number(editCommission) || 0,
+      commission: finalCommission,
       observations: editObservations.trim(),
     };
 
@@ -500,92 +492,52 @@ export const BonLivraisonModal: React.FC<Props> = ({
           onClose={onClose}
         />
 
-        {/* Barre d'édition rapide (Observation, Commission & Multi-vitrages - visible à l'écran uniquement) */}
+        {/* Barre d'édition d'observations & options (visible en mode document uniquement) */}
         {!isEditing && (
-          <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-6 py-3 space-y-2.5 no-print">
-            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-              <div className="flex-1 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-indigo-600 flex-shrink-0" />
-                <span className="text-xs font-bold text-slate-800 whitespace-nowrap">Observation :</span>
-                <input
-                  type="text"
-                  value={observations}
-                  onChange={(e) => setObservations(e.target.value)}
-                  onBlur={handleSaveObs}
-                  placeholder="Ajouter une observation ou mention particulière..."
-                  className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveObs}
-                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold transition shadow-xs whitespace-nowrap"
-                >
-                  {hasSavedObs ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Enregistré !</span>
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-3.5 h-3.5" />
-                      <span>Enregistrer</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {/* Toggle Multi-véhicules */}
-              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 bg-white px-3 py-1.5 rounded-lg border border-slate-300 cursor-pointer hover:bg-slate-50 transition whitespace-nowrap">
-                <input
-                  type="checkbox"
-                  checked={hideVehicleInfo}
-                  onChange={(e) => setHideVehicleInfo(e.target.checked)}
-                  className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500"
-                />
-                <span className="flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5 text-indigo-600" />
-                  Livraison Multi-Vitrages (Sans matricule)
-                </span>
-              </label>
+          <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 no-print">
+            <div className="flex-1 flex items-center gap-2">
+              <FileText className="w-4 h-4 text-indigo-600 flex-shrink-0" />
+              <span className="text-xs font-bold text-slate-800 whitespace-nowrap">Observation :</span>
+              <input
+                type="text"
+                value={observations}
+                onChange={(e) => setObservations(e.target.value)}
+                onBlur={handleSaveObs}
+                placeholder="Ajouter une observation ou mention particulière..."
+                className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={handleSaveObs}
+                className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold transition shadow-xs whitespace-nowrap"
+              >
+                {hasSavedObs ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Enregistré !</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Enregistrer</span>
+                  </>
+                )}
+              </button>
             </div>
 
-            {/* Ligne rapide Commission (non imprimée) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/80">
-              <div className="flex items-center gap-2">
-                <Coins className="w-4 h-4 text-amber-600 flex-shrink-0" />
-                <span className="text-xs font-bold text-slate-800 whitespace-nowrap">Commission (DH) :</span>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={editCommission}
-                  onWheel={(e) => e.currentTarget.blur()}
-                  onChange={(e) => setEditCommission(Math.max(0, parseFloat(e.target.value) || 0))}
-                  placeholder="0"
-                  className="w-28 px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveQuickCommission}
-                  className="flex items-center justify-center gap-1.5 px-3 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg text-xs font-bold transition shadow-xs whitespace-nowrap"
-                >
-                  {hasSavedQuickComm ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Commission enregistrée !</span>
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-3.5 h-3.5" />
-                      <span>Valider Commission</span>
-                    </>
-                  )}
-                </button>
-              </div>
-              <span className="text-[11px] text-slate-500 italic">
-                (Usage interne & Rapport AZUR GLASS — non imprimé sur le BL client)
+            {/* Toggle Multi-véhicules */}
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 bg-white px-3 py-1.5 rounded-lg border border-slate-300 cursor-pointer hover:bg-slate-50 transition whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={hideVehicleInfo}
+                onChange={(e) => setHideVehicleInfo(e.target.checked)}
+                className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500"
+              />
+              <span className="flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-indigo-600" />
+                Livraison Multi-Vitrages (Sans matricule)
               </span>
-            </div>
+            </label>
           </div>
         )}
 

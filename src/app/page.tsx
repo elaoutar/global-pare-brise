@@ -491,7 +491,7 @@ export default function Home() {
     };
 
     // Auto-generate Bon de Livraison strictly matching the vehicle & all prestations with prices
-    const newBLLignes: BonLivraisonLigne[] = newFacture && newFacture.lignes.length > 0
+    const baseBLLignes: BonLivraisonLigne[] = newFacture && newFacture.lignes.length > 0
       ? newFacture.lignes.map((l) => ({
           designation: l.designation,
           codeEurocode: l.codeEurocode,
@@ -506,6 +506,25 @@ export default function Home() {
           codeEurocode: l.reference,
           quantite: l.quantite,
         }));
+
+    const dossierComm = Number(newDossier.commission) || 0;
+    const newBLLignes: BonLivraisonLigne[] = dossierComm > 0
+      ? [
+          ...baseBLLignes,
+          {
+            designation: 'Commission',
+            codeEurocode: 'COMMISSION',
+            quantite: 1,
+            prixUnitaireHT: +(dossierComm / 1.20).toFixed(2),
+            prixUnitaireTTC: dossierComm,
+            totalHT: +(dossierComm / 1.20).toFixed(2),
+            totalTTC: dossierComm,
+          },
+        ]
+      : baseBLLignes;
+
+    const blTotalTTC = +((newFacture?.totalTTC || newDossier.montantTotalTTC || 0) + dossierComm).toFixed(2);
+    const blTotalHT = +(blTotalTTC / 1.20).toFixed(2);
 
     const newBL: BonLivraison = {
       id: `bl-${Date.now()}`,
@@ -523,8 +542,8 @@ export default function Home() {
       immatriculation: newDossier.vehicule.immatriculation,
       isMultiVehicules: false,
       lignes: newBLLignes,
-      totalHT: newFacture?.totalHT,
-      totalTTC: newFacture?.totalTTC || newDossier.montantTotalTTC,
+      totalHT: blTotalHT,
+      totalTTC: blTotalTTC,
       montantFranchise: newDossier.montantFranchise,
       tvaExclue: newDossier.tvaExclueParAssurance,
       commission: newDossier.commission || 0,
@@ -1623,13 +1642,11 @@ export default function Home() {
         matchedBL.lignes.length > 0 &&
         matchedBL.lignes.some((l) => Number(l.totalTTC || l.prixUnitaireTTC || l.totalHT || l.prixUnitaireHT || 0) > 0)
       );
-      const effectiveTTC = blHasPricedLignes && Number(matchedBL!.totalTTC) > 0
-        ? Number(matchedBL!.totalTTC)
-        : dossier.montantTotalTTC;
-      const totalHT = +(effectiveTTC / 1.2).toFixed(2);
-      const totalTVA = +(effectiveTTC - totalHT).toFixed(2);
+      const baseFactureTotalHT = +(dossier.montantTotalTTC / 1.2).toFixed(2);
       const factureLignes: LigneFacture[] = blHasPricedLignes
-        ? matchedBL!.lignes.map((l) => {
+        ? matchedBL!.lignes
+            .filter((l) => !l.designation.toLowerCase().includes('commission'))
+            .map((l) => {
             const qte = Number(l.quantite) || 1;
             const puHT = Number(l.prixUnitaireHT) > 0
               ? Number(l.prixUnitaireHT)
@@ -1650,9 +1667,9 @@ export default function Home() {
             {
               designation: `Pare-Brise conforme ${dossier.vehicule.marque} ${dossier.vehicule.modele} (${dossier.vehicule.annee})`,
               quantite: 1,
-              prixUnitaireHT: +(totalHT - 250).toFixed(2),
+              prixUnitaireHT: +(baseFactureTotalHT - 250).toFixed(2),
               tauxTva: 20,
-              totalHT: +(totalHT - 250).toFixed(2),
+              totalHT: +(baseFactureTotalHT - 250).toFixed(2),
             },
             {
               designation: 'Montage (Main d\'œuvre pose & dépose + Kit colle polyuréthane)',
@@ -1662,6 +1679,11 @@ export default function Home() {
               totalHT: 250,
             },
           ];
+      const totalHT = +factureLignes.reduce((acc, l) => acc + (Number(l.totalHT) || 0), 0).toFixed(2);
+      const effectiveTTC = blHasPricedLignes
+        ? +(totalHT * 1.2).toFixed(2)
+        : dossier.montantTotalTTC;
+      const totalTVA = +(effectiveTTC - totalHT).toFixed(2);
 
       matchedFacture = {
         id: `fac-${Date.now()}`,
@@ -1759,6 +1781,18 @@ export default function Home() {
               totalTTC: 300,
             },
           ];
+
+      if (dossier.commission && dossier.commission > 0) {
+        newLignes.push({
+          designation: 'Commission',
+          codeEurocode: 'COMMISSION',
+          quantite: 1,
+          prixUnitaireHT: +(dossier.commission / 1.20).toFixed(2),
+          prixUnitaireTTC: Number(dossier.commission),
+          totalHT: +(dossier.commission / 1.20).toFixed(2),
+          totalTTC: Number(dossier.commission),
+        });
+      }
 
       matchedBL = {
         id: `bl-${Date.now()}`,
@@ -1909,43 +1943,54 @@ export default function Home() {
       });
 
       if (updatedBL.lignes && updatedBL.lignes.length > 0 && blTotalTTC > 0) {
-        setFactures((prev) => {
-          const updatedFacs = prev.map((f) => {
-            if (f.dossierId === updatedBL.dossierId) {
-              const newLignes: LigneFacture[] = updatedBL.lignes.map((l) => {
-                const qte = Number(l.quantite) || 1;
-                const puHT = Number(l.prixUnitaireHT) > 0
-                  ? Number(l.prixUnitaireHT)
-                  : +((Number(l.prixUnitaireTTC) || (Number(l.totalTTC) ? Number(l.totalTTC) / qte : 0)) / 1.20).toFixed(2);
-                const totHT = Number(l.totalHT) > 0
-                  ? Number(l.totalHT)
-                  : +(puHT * qte).toFixed(2);
-                return {
-                  designation: l.designation,
-                  codeEurocode: l.codeEurocode,
-                  quantite: qte,
-                  prixUnitaireHT: puHT,
-                  tauxTva: 20,
-                  totalHT: totHT,
+        const nonCommBLLignes = updatedBL.lignes.filter(
+          (l) => !l.designation.toLowerCase().includes('commission')
+        );
+        const nonCommTotalTTC = +nonCommBLLignes.reduce((acc, l) => {
+          const qte = Number(l.quantite) || 1;
+          const lineTTC = Number(l.totalTTC) || (Number(l.prixUnitaireTTC) ? Number(l.prixUnitaireTTC) * qte : Number(l.totalHT || 0) * 1.20);
+          return acc + lineTTC;
+        }, 0).toFixed(2);
+
+        if (nonCommBLLignes.length > 0 && nonCommTotalTTC > 0) {
+          setFactures((prev) => {
+            const updatedFacs = prev.map((f) => {
+              if (f.dossierId === updatedBL.dossierId) {
+                const newLignes: LigneFacture[] = nonCommBLLignes.map((l) => {
+                  const qte = Number(l.quantite) || 1;
+                  const puHT = Number(l.prixUnitaireHT) > 0
+                    ? Number(l.prixUnitaireHT)
+                    : +((Number(l.prixUnitaireTTC) || (Number(l.totalTTC) ? Number(l.totalTTC) / qte : 0)) / 1.20).toFixed(2);
+                  const totHT = Number(l.totalHT) > 0
+                    ? Number(l.totalHT)
+                    : +(puHT * qte).toFixed(2);
+                  return {
+                    designation: l.designation,
+                    codeEurocode: l.codeEurocode,
+                    quantite: qte,
+                    prixUnitaireHT: puHT,
+                    tauxTva: 20,
+                    totalHT: totHT,
+                  };
+                });
+                const totalHT = +(nonCommTotalTTC / 1.20).toFixed(2);
+                const totalTVA = +(nonCommTotalTTC - totalHT).toFixed(2);
+                const uFac: Facture = {
+                  ...f,
+                  lignes: newLignes,
+                  totalHT,
+                  totalTVA,
+                  totalTTC: nonCommTotalTTC,
                 };
-              });
-              const totalHT = +(blTotalTTC / 1.20).toFixed(2);
-              const totalTVA = +(blTotalTTC - totalHT).toFixed(2);
-              const uFac: Facture = {
-                ...f,
-                lignes: newLignes,
-                totalHT,
-                totalTVA,
-                totalTTC: blTotalTTC,
-              };
-              saveFactureToSupabase(uFac);
-              return uFac;
-            }
-            return f;
+                saveFactureToSupabase(uFac);
+                return uFac;
+              }
+              return f;
+            });
+            saveSharedStorage('gp_shared_factures', updatedFacs);
+            return updatedFacs;
           });
-          saveSharedStorage('gp_shared_factures', updatedFacs);
-          return updatedFacs;
-        });
+        }
       }
     }
 

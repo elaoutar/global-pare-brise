@@ -142,6 +142,11 @@ const isMontageOuColleLine = (designation: string): boolean => {
   );
 };
 
+const isCommissionLine = (designation: string): boolean => {
+  const desc = (designation || '').toLowerCase().trim();
+  return desc === 'commission' || desc.startsWith('commission ') || desc.includes('commission intermédiaire');
+};
+
 export interface AzurGlassDossierBreakdown {
   matchedFacture?: Facture;
   prestationFaite: string;
@@ -195,11 +200,13 @@ export function computeAzurGlassDossierBreakdown(
   let prestationFaite = '';
   let prixArticlesTTC = 0;
   let prixMontageTTC = 0;
+  let commissionFromBLLine: number | undefined = undefined;
 
   if (blHasPricedLignes && matchedBL) {
     const blLignes = matchedBL.lignes;
-    const lignesMontage = blLignes.filter((l) => isMontageOuColleLine(l.designation));
-    const lignesArticles = blLignes.filter((l) => !isMontageOuColleLine(l.designation));
+    const lignesCommission = blLignes.filter((l) => isCommissionLine(l.designation));
+    const lignesMontage = blLignes.filter((l) => !isCommissionLine(l.designation) && isMontageOuColleLine(l.designation));
+    const lignesArticles = blLignes.filter((l) => !isCommissionLine(l.designation) && !isMontageOuColleLine(l.designation));
 
     const getLineTTC = (l: typeof blLignes[number]) => {
       const qte = Number(l.quantite) || 1;
@@ -209,6 +216,10 @@ export function computeAzurGlassDossierBreakdown(
       if (Number(l.prixUnitaireHT) > 0) return +(Number(l.prixUnitaireHT) * qte * 1.20).toFixed(2);
       return 0;
     };
+
+    if (lignesCommission.length > 0) {
+      commissionFromBLLine = +lignesCommission.reduce((acc, l) => acc + getLineTTC(l), 0).toFixed(2);
+    }
 
     if (lignesArticles.length > 0) {
       prestationFaite = lignesArticles
@@ -226,13 +237,13 @@ export function computeAzurGlassDossierBreakdown(
     }
 
     if (lignesArticles.length === 0) {
-      prixArticlesTTC = Math.max(0, +(basePrixFactureTTC - prixMontageTTC).toFixed(2));
-    } else if (Math.abs((prixArticlesTTC + prixMontageTTC) - basePrixFactureTTC) <= 0.1) {
-      prixArticlesTTC = Math.max(0, +(basePrixFactureTTC - prixMontageTTC).toFixed(2));
+      prixArticlesTTC = Math.max(0, +(basePrixFactureTTC - prixMontageTTC - (commissionFromBLLine || 0)).toFixed(2));
+    } else if (Math.abs((prixArticlesTTC + prixMontageTTC + (commissionFromBLLine || 0)) - basePrixFactureTTC) <= 0.1) {
+      prixArticlesTTC = Math.max(0, +(basePrixFactureTTC - prixMontageTTC - (commissionFromBLLine || 0)).toFixed(2));
     }
   } else if (matchedFacture && matchedFacture.lignes && matchedFacture.lignes.length > 0) {
-    const lignesMontage = matchedFacture.lignes.filter((l) => isMontageOuColleLine(l.designation));
-    const lignesArticles = matchedFacture.lignes.filter((l) => !isMontageOuColleLine(l.designation));
+    const lignesMontage = matchedFacture.lignes.filter((l) => !isCommissionLine(l.designation) && isMontageOuColleLine(l.designation));
+    const lignesArticles = matchedFacture.lignes.filter((l) => !isCommissionLine(l.designation) && !isMontageOuColleLine(l.designation));
 
     if (lignesArticles.length > 0) {
       prestationFaite = lignesArticles
@@ -285,15 +296,17 @@ export function computeAzurGlassDossierBreakdown(
         : totalTvaFacture)
     : 0;
 
-  const commissionVal = matchedBL?.commission !== undefined && matchedBL.commission !== null && Number(matchedBL.commission) > 0
-    ? Number(matchedBL.commission)
-    : (d.commission !== undefined && d.commission !== null
-        ? Number(d.commission)
-        : (d.partenaire?.commission !== undefined && d.partenaire?.commission !== null
-            ? Number(d.partenaire.commission)
-            : (d.partenaire?.tauxCommissionPourcent
-                ? +((basePrixFactureTTC * d.partenaire.tauxCommissionPourcent) / 100).toFixed(2)
-                : 0)));
+  const commissionVal = commissionFromBLLine !== undefined && commissionFromBLLine > 0
+    ? commissionFromBLLine
+    : (matchedBL?.commission !== undefined && matchedBL.commission !== null && Number(matchedBL.commission) > 0
+        ? Number(matchedBL.commission)
+        : (d.commission !== undefined && d.commission !== null
+            ? Number(d.commission)
+            : (d.partenaire?.commission !== undefined && d.partenaire?.commission !== null
+                ? Number(d.partenaire.commission)
+                : (d.partenaire?.tauxCommissionPourcent
+                    ? +((basePrixFactureTTC * d.partenaire.tauxCommissionPourcent) / 100).toFixed(2)
+                    : 0))));
 
   // Dans le rapport uniquement : PRIX FACTURE = PRIX + MONTAGE + COMMISSION (évite tout double comptage si totalTTC du BL/dossier incluait déjà la commission)
   const prixFactureTTC = +(prixArticlesTTC + prixMontageTTC + commissionVal).toFixed(2);
